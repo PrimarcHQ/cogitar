@@ -12,6 +12,7 @@
 #include <limits>
 #include <numbers>
 #include <type_traits>
+#include <utility>
 
 using namespace hx;
 using namespace hx::math;
@@ -82,6 +83,12 @@ TEST_CASE_TEMPLATE("euler product names pin axis signs and world-axis reversal",
     const A mapped{-a.z_rad, -a.x_rad, a.y_rad};
     const auto [roll, pitch, yaw] = axis_matrices(mapped);
     CHECK(agrees<A>(mat3_from_euler(mapped, O::zyx), yaw * pitch * roll));
+    // Sequence storage needs a permutation before an intrinsic Z, Y', X'' product.
+    constexpr T rad = std::numbers::pi_v<T> / 180;
+    const T degrees[]{30, 20, 10};
+    const A by_axis{degrees[2] * rad, degrees[1] * rad, degrees[0] * rad};
+    const auto [rx, ry, rz] = axis_matrices(A{10 * rad, 20 * rad, 30 * rad});
+    CHECK(agrees<A>(mat3_from_euler(by_axis, O::zyx), rz * ry * rx));
 }
 
 TEST_CASE_TEMPLATE("euler default yaw then local pitch", A, EulerAngles, EulerAnglesd) {
@@ -124,6 +131,16 @@ TEST_CASE_TEMPLATE("euler residual survives either side of lock and quaternion s
             CHECK_FALSE(std::signbit(components(a)[k]));
             CHECK(agrees<A>(m, mat3_from_euler(a, order)));
         }
+}
+
+TEST_CASE_TEMPLATE("euler nonzero cosine must not be thresholded to lock", A, EulerAngles, EulerAnglesd) {
+    using T = Scalar<A>;
+    // Ry(b) Rz(pi/2), where sin(b) rounds to one and cos(b)^2 underflows.
+    constexpr T tiny = std::numeric_limits<T>::min();
+    const Matrix<A> m{{{0, 1, 0}, {-tiny, 0, 1}, {1, 0, tiny}}};
+    auto a = euler_from_mat3(m, O::xyz);
+    CHECK(a.x_rad == 0);
+    CHECK(a.z_rad == std::numbers::pi_v<T> / 2);
 }
 
 TEST_CASE_TEMPLATE("euler canonical ranges and seeded rotation replay", A, EulerAngles, EulerAnglesd) {
@@ -196,10 +213,13 @@ TEST_CASE_TEMPLATE("euler rejects invalid rotations and nonfinite radians", A, E
     constexpr auto bad = std::numeric_limits<Scalar<A>>::infinity();
     CHECK(test::child_rejects([] { (void)quat_from_euler(A{bad, 0, 0}, O::xyz); }));
     CHECK(test::child_rejects([] { (void)euler_from_quat(Q{0, 0, 0, 2}, O::xyz); }));
+    CHECK(test::child_rejects([] { (void)euler_from_quat(Q{0, bad, 0, 1}, O::xyz); }));
     CHECK(test::child_rejects([] { (void)euler_from_quat(Q{0, 0, 0, 1}, O::xyz, A{0, bad, 0}); }));
     CHECK(test::child_rejects(
         [] { (void)euler_from_mat3(Matrix<A>{{{1, 0, 0}, {0, 1, 0}, {0, 0, -1}}}, O::xyz); }));
     CHECK(test::child_rejects(
         [] { (void)euler_from_mat3(Matrix<A>{{{1, 0, 0}, {1, 1, 0}, {0, 0, 1}}}, O::xyz); }));
+    CHECK(test::child_rejects(
+        [] { (void)euler_from_mat3(Matrix<A>{{{1, 0, 0}, {0, 1, 0}, {bad, 0, 1}}}, O::xyz); }));
 }
 #endif
