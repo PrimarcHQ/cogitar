@@ -6,7 +6,8 @@ Include `<cogitar/math/veci.hpp>` and use `hx::math`. `Vec2i`, `Vec3i` and
 `narrow_to_i16(Vec3i)` checks the range.
 
 Addition, subtraction, negation, multiplication and `sum` wrap modulo 2³².
-`dot_i64` and `length_squared_i64` accumulate modulo 2⁶⁴. `abs` traps on
+`dot_i64` and `length_squared_i64` accept only signed vectors and accumulate
+modulo 2⁶⁴. `abs` traps on
 INT_MIN; `abs_wrapping` leaves that lane unchanged. Shift counts must be
 0–31. Signed right shifts preserve the sign.
 
@@ -22,7 +23,8 @@ INT_MIN divided by −1.
 is 32-bit FNV-1a over x, y, z in little-endian order (offset 2166136261,
 prime 16777619).
 
-`to_f64` is exact; `to_f32` rounds to nearest, ties to even.
+`to_f64` is exact. `to_f32` follows the current rounding mode, which
+defaults to nearest with ties to even.
 `trunc_to_i32`, `floor_to_i32`, `ceil_to_i32`, `round_to_i32` and their
 `_u32` counterparts accept f32 or f64 vectors. `round` uses ties to even.
 Non-finite input and out-of-range results trap.

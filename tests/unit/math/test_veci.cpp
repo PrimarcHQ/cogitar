@@ -21,6 +21,11 @@ static_assert(packed<Vec2b, bool, 2> && packed<Vec3b, bool, 3> && packed<Vec4b, 
 static_assert(packed<Vec3i16, i16, 3> && packed<Vec4u8, u8, 4>);
 static_assert((Vec2i{hi, 0} + 1).x == lo);
 static_assert((Vec2i{65536, 0} * 65536).x == 0);
+
+template <class V>
+constexpr bool has_i64_reduction =
+    requires(V v) { dot_i64(v, v); } || requires(V v) { length_squared_i64(v); };
+static_assert(!has_i64_reduction<Vec2u> && !has_i64_reduction<Vec3u> && !has_i64_reduction<Vec4u>);
 }
 
 TEST_CASE("integer vectors wrap at lane width but widen before dot products") {
@@ -31,7 +36,10 @@ TEST_CASE("integer vectors wrap at lane width but widen before dot products") {
     CHECK((a * a).x == 0);
     CHECK(dot_i64(a, a) == 4294967296LL);
     CHECK(dot_i64(Vec3i{-2, 3, 4}, Vec3i{5, -1, 2}) == -5);
+    CHECK(dot_i64(Vec2i{lo, lo}, Vec2i{lo, lo}) == INT64_MIN);
+    CHECK(dot_i64(Vec3i{lo, lo, lo}, Vec3i{lo, lo, lo}) == -4611686018427387904LL);
     CHECK(length_squared_i64(Vec3i{lo, lo, lo}) == -4611686018427387904LL);
+    CHECK(length_squared_i64(Vec4i{lo, lo, lo, lo}) == 0);
     CHECK(sum(Vec3i{hi, 1, 0}) == lo);
     CHECK((-Vec2i{lo, 2} == Vec2i{lo, -2}));
     CHECK((abs_wrapping(Vec2i{lo, -2}) == Vec2i{lo, 2}));

@@ -256,6 +256,7 @@ template <IntegerVector V>
 }
 
 template <IntegerVector V>
+    requires std::is_signed_v<decltype(V::x)>
 [[nodiscard]] constexpr i64 dot_i64(V a, V b) noexcept {
     // Sign extension before unsigned multiplication preserves the low 64 bits.
     u64 s = u64(a.x) * u64(b.x) + u64(a.y) * u64(b.y);
@@ -265,6 +266,7 @@ template <IntegerVector V>
 }
 
 template <IntegerVector V>
+    requires std::is_signed_v<decltype(V::x)>
 [[nodiscard]] constexpr i64 length_squared_i64(V a) noexcept {
     return dot_i64(a, a);
 }
