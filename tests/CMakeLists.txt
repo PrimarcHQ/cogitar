@@ -205,3 +205,11 @@ add_test(NAME cogitar_package_smoke COMMAND cogitar_package_smoke)
 add_executable(cogitar_base_smoke standalone_base/consumer.cpp)
 target_link_libraries(cogitar_base_smoke PRIVATE cogitar::base)
 add_test(NAME cogitar_base_smoke COMMAND cogitar_base_smoke)
+
+configure_file(installed_consumer.cmake.in installed_consumer.cmake @ONLY)
+foreach(layer IN ITEMS base math)
+    add_test(NAME cogitar_installed_${layer}
+        COMMAND "${CMAKE_COMMAND}" "-Dlayer=${layer}" "-Dconfig=$<CONFIG>"
+                "-Dmath_archive=$<TARGET_FILE_NAME:cogitar>"
+                -P "${CMAKE_CURRENT_BINARY_DIR}/installed_consumer.cmake")
+endforeach()
