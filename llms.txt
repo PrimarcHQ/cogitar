@@ -1,0 +1,47 @@
+# Cogitar
+
+> Cogitar is an MIT-licensed C++23 math (maths) library with f32 and f64 vectors, matrices, quaternions and transforms, plus geometry and batch kernels, for games, graphics and simulation. Its core transcendentals are correctly rounded and results are bit-identical across Linux, macOS and Windows.
+
+## Docs
+
+- [README](README.md): Overview, feature list, CMake use and platforms
+- [Building Cogitar](docs/build.md): Build, test and install, build options, Windows
+- [Fast f32 functions](docs/fast-f32.md): Accuracy and speed of the opt-in `hx::math::fast` f32 functions
+- [Fast f64 functions](docs/fast-f64.md): Accuracy and speed of the opt-in `hx::math::fast` f64 functions
+- [Release notes](CHANGELOG.md): Exact guarantees, limits and upgrade notes
+
+## Public headers
+
+- [vec.hpp](include/cogitar/math/vec.hpp): f32 vectors
+- [vecd.hpp](include/cogitar/math/vecd.hpp): f64 vectors
+- [mat4x4.hpp](include/cogitar/math/mat4x4.hpp): f32 4×4 matrices
+- [mat3x4.hpp](include/cogitar/math/mat3x4.hpp): affine 3×4 matrices
+- [quat.hpp](include/cogitar/math/quat.hpp): f32 quaternions
+- [transform.hpp](include/cogitar/math/transform.hpp): transforms
+- [projection.hpp](include/cogitar/math/projection.hpp): reversed-Z projections for Vulkan and Metal
+- [transcendental.hpp](include/cogitar/math/transcendental.hpp): sin, cos, tan, asin, acos, atan, atan2, exp, log, pow in scalar and span forms
+- [fast_transcendental.hpp](include/cogitar/math/fast_transcendental.hpp): opt-in faster, less exact versions
+- [geometry.hpp](include/cogitar/math/geometry.hpp): AABBs, spheres, planes, frusta, ray and overlap tests
+- [bvh.hpp](include/cogitar/math/bvh.hpp): dynamic AABB tree
+- [convex_hull.hpp](include/cogitar/math/convex_hull.hpp): 3D convex hulls
+- [triangulation.hpp](include/cogitar/math/triangulation.hpp): polygon and Delaunay triangulation
+- [transform_batch.hpp](include/cogitar/math/transform_batch.hpp): batch point and direction transforms
+- [skinning_batch.hpp](include/cogitar/math/skinning_batch.hpp): batch skinning
+
+## Key facts
+
+- Namespace: `hx::math`. Headers are under `cogitar/`. Headers in `detail/` are not public API.
+- CMake package: `find_package(cogitar 1.0 CONFIG REQUIRED)`, target `cogitar::cogitar`. Needs CMake 3.25 or newer.
+- FetchContent:
+  ```cmake
+  include(FetchContent)
+  FetchContent_Declare(cogitar GIT_REPOSITORY https://github.com/PrimarcHQ/cogitar.git
+      GIT_TAG v1.0.0)
+  FetchContent_MakeAvailable(cogitar)
+  target_link_libraries(my_app PRIVATE cogitar::cogitar)
+  ```
+- Platforms: Linux x64 (Clang, GCC), macOS x64 and arm64 (Clang, Apple Clang), Windows x64 (MSVC, clang-cl; tested under Wine, not on native Windows).
+- Exactness: f32 and f64 `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2` and `pow`, and f32 `exp` and `log`, are correctly rounded. f64 `exp` and `log` are not. Floating-point exception flags are unspecified.
+- Bit-identical results on Linux, macOS and Windows and across scalar, NEON, SSE4.2, AVX2 and AVX-512 kernels. This applies to specific operations, not whole applications, and needs the CMake target's strict floating-point flags (no contraction, round-to-nearest, gradual underflow).
+- Fast mode: the opt-in `hx::math::fast` namespace trades exactness for speed. Use it outside simulation only. Results may differ by tier and between vector lanes and scalar tails. The test ceiling is four representable steps from the ordinary functions, not a uniform error bound.
+- `COGITAR_FORCE_TIER=scalar|neon|sse42|avx2|avx512` lowers the runtime SIMD tier.

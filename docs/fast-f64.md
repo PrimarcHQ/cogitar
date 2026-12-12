@@ -1,4 +1,4 @@
-# Fast f64 transcendentals (PV-1-022)
+# Fast f64 functions: accuracy and speed
 
 Use `cogitar/math/fast_transcendental.hpp` outside simulation only. The spans
 share the ordinary ISA selector and have their own kernel table. FMA is explicit
