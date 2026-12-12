@@ -150,11 +150,13 @@ No harness, input or build-flag change was needed.
 
 ## Scalar inline path and wider pow (PM1)
 
-The public C++ inline path and the C scalar/SIMD kernels share the same
+The public C++ inline path and the C scalar kernel share the same
 polynomials. If the compiler provides [`__builtin_assoc_barrier`][gcc-barrier],
 the inline path uses it on each product to block contraction even after
-inlining. Otherwise (including Clang and native MSVC), scalar calls use the
-unfused library kernel. [Clang documents][clang-fp] that `-ffp-contract=fast`
+inlining. Clang on x86-64 (including clang-cl) uses an empty register
+barrier, as in `mat4x4.hpp`. Other compilers without the builtin, including
+native MSVC, use the unfused library kernel.
+[Clang documents][clang-fp] that `-ffp-contract=fast`
 overrides `contract(off)`. On Apple Clang 21, marking only the product strict
 prevented inlining, and forcing it to inline reintroduced the fused instruction.
 
@@ -175,7 +177,7 @@ Compiler and CMake references checked 2026-12-12.
 [msvc-fp]: https://learn.microsoft.com/en-us/cpp/build/reference/fp-specify-floating-point-behavior#fpcontract
 
 The timings below are from the original inline prototype, before the
-consumer-flag fix. They are not timings for the current Clang fallback.
+consumer-flag fix. They are not timings for the current implementation.
 
 On M2 Max with Apple Clang 21.0.0, macOS `sample` (4 s, 1 ms interval;
 `sample -help`, checked 2026-12-12) found the following leaf samples before:
@@ -214,3 +216,31 @@ Across all 733,583,796 pairs on each Mac tier, the maximum stayed at 3 ULP
 on scalar and NEON; the first argmax was `(0x1.e9b3c6p-2, -0x1.ep+0)` on
 both. Both sweeps exited 0 (scalar 189.545 s, NEON 99.787 s), with all other
 maxima and first argmaxes unchanged and no scalar/span bit mismatches.
+
+## Scalar reduction and atan fit (2026-12-12)
+
+On x86-64, Clang 23.1.5 previously called the baseline C kernel even in
+AVX2 consumers. `perf record -e cycles:u` and disassembly showed a call
+to `nearbyintf` with live values spilled across it. Under clang-cl and Wine
+the CRT read the rounding mode and took a software rounding path. For
+trig, exp and pow, the scalar quotient magnitude stays below 116. Adding
+`0x1.8p23f` rounds it to unit spacing; subtracting the bias recovers the
+integer and the biased word already contains its low bits. This requires
+round-to-nearest-even. SIMD still uses the original rounding instructions.
+
+Scalar `atan` and `atan2` now approximate the entire reduced interval
+`[0,1]`, avoiding the second division after the ratio. For `z = x²`,
+interpolate `(atan(√z) − √z) / z^(3/2)` at ten nodes
+`z = (1 + cos(π(k + 1/2)/10))/2`, `k = 0..9`. Use binary64 nodes and
+80-decimal-digit Newton divided differences. Evaluate atan at the nodes
+as twice the first 110 terms of the odd alternating series at
+`√z / (1 + √(1 + z))`. Round the monomial coefficients to binary32 and
+evaluate the even and odd powers of `z` separately. SIMD retains the
+original folded series.
+
+The Linux x86-64 Release scalar sweep above found maxima of 2, 2, 3, 2,
+1, 3, 1 and 2 steps for sin, cos, tan, asin, acos, atan, exp and log,
+respectively. The atan2 and pow slices both peaked at 3 steps. The new
+first maxima for atan and atan2 were `0x1.000ccep+0` and
+`(0x1.000ccep-126, 0x1p-126)`. No inline/scalar-span mismatches were
+reported.

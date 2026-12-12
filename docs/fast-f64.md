@@ -6,6 +6,11 @@ on NEON, AVX2 and AVX-512; contraction remains off and scalar and SSE4.2 are
 unfused. Results assume round-to-nearest and gradual underflow. Mixed blocks
 use scalar fast entries; inputs outside the fast domain use ordinary Cogitar.
 
+Opt in explicitly for **each precision**. For example, `hx::math::fast::sin(1.0)`
+calls the unfused f64 approximation (`cogitar_fast64_scalar_sin`), whereas
+`hx::math::sin(1.0)` always calls ordinary Cogitar. Selecting fast f32 overloads
+or fast matrix multiplication does not switch f64 scalar or span calls.
+
 The oracle is the ordinary Cogitar API. CORE-MATH supplies correctly rounded
 trig, inverse trig and `pow`. Ordinary f64 `pow` has a 0 ULP budget against
 the rounded MPFR results in `tests/unit/math/test_pow.cpp`. Ordinary `exp`
