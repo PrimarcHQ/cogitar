@@ -1,4 +1,4 @@
-# Fast f32 transcendentals (PV-1-022)
+# Fast f32 functions: accuracy and speed
 
 Use `cogitar/math/fast_transcendental.hpp` only outside simulation. There is
 no mode switch on the ordinary API: it keeps its existing kernels and

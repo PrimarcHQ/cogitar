@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using these metadata."
+type: software
+title: "Cogitar"
+abstract: "A C++23 math library with SIMD vectors, matrices and quaternions for games, graphics and simulation. Correctly rounded transcendentals, bit-identical across platforms."
+authors:
+  - name: "PrimarcHQ"
+version: 1.0.0
+date-released: "2026-12-12"
+license: MIT
+repository-code: "https://github.com/PrimarcHQ/cogitar"
+url: "https://github.com/PrimarcHQ/cogitar"
+keywords:
+  - C++23
+  - math library
+  - SIMD
+  - quaternion
+  - matrix
+  - vector
+  - correctly rounded
+  - deterministic
