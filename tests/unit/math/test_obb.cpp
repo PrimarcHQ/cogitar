@@ -98,8 +98,9 @@ TEST_CASE("obb_nonuniform_world_scale_cannot_drop_shear") {
     const auto fit = transform_obb(stretch, diamond);
     check_image(stretch, diamond, fit);
     const auto e = fit.half_extents_m;
-    // Half widths 2 sqrt(2), sqrt(2), 1.
-    CHECK(e.x * e.y * e.z <= 4.0f);
+    // The smallest f32 not below sqrt(2) bounds both outward-rounded widths.
+    constexpr f64 upper_root = 0x1.6a09e8p0;
+    CHECK(f64(e.x) * e.y * e.z <= 2 * upper_root * upper_root);
 }
 
 TEST_CASE("obb_rotated_shear_on_both_sides_of_frame_threshold_encloses_long_edges") {
@@ -160,7 +161,7 @@ TEST_CASE("obb_rigid_motion_composes_in_world_order_without_growing_extents") {
     CHECK(moved.rotation == turn * cycle);
     CHECK(moved.centre_m == Vec3{4, -2, -2});
     CHECK(moved.half_extents_m == turned.half_extents_m);
-    const Quat third_turn{-0.5f, -0.5f, 0.5f, 0.5f};
+    const Quat third_turn{0.5f, -0.5f, -0.5f, 0.5f};
     const auto m = to_mat3x4(Transform{{1, 2, 3}, third_turn});
     const auto composed = transform_obb(m, turned);
     CHECK(composed.rotation == third_turn * cycle);

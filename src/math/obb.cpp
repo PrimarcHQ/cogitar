@@ -1,6 +1,7 @@
 #include "cogitar/math/obb.hpp"
 
 #include "cogitar/math/mat3.hpp"
+#include "obb_bounds.hpp"
 
 namespace hx::math {
 namespace {
@@ -10,11 +11,16 @@ void check(const Aabb& a) noexcept {
     HX_CHECK(min(a.min_m, a.max_m) == a.min_m);
 }
 
-Mat3d basis(const Obb& b) noexcept {
+void check(const Obb& b) noexcept {
     HX_CHECK(is_finite(b.centre_m) && is_finite(b.half_extents_m));
     HX_CHECK(min(b.half_extents_m, Vec3{}) == Vec3{});
     const Quat q = b.rotation;
     HX_CHECK(std::fabs(dot(q, q) - 1) <= unit_quat_tolerance);
+}
+
+Mat3d basis(const Obb& b) noexcept {
+    check(b);
+    const Quat q = b.rotation;
     // Widen before expanding so that parallel edges stay parallel even on thin boxes.
     return mat3_from_rotation(Quatd{q.x, q.y, q.z, q.w});
 }
@@ -61,29 +67,6 @@ PlaneSide side(const Plane& plane, const Obb& b, const Mat3d& axes) noexcept {
     if (d > r) return PlaneSide::front;
     if (d < -r) return PlaneSide::back;
     return PlaneSide::straddling;
-}
-
-f32 outward(f64 extent) noexcept {
-    HX_CHECK(extent <= std::numeric_limits<f32>::max());
-    const f32 rounded = f32(extent);
-    return rounded < extent ? std::nextafter(rounded, std::numeric_limits<f32>::infinity()) : rounded;
-}
-
-Obb refit(const Mat3x4& m, const Obb& b) noexcept {
-    const auto points = corners(b);
-    Vec3 low = transform_point(m, points[0]), high = low;
-    HX_CHECK(is_finite(low));
-    for (usize i = 1; i < points.size(); ++i) {
-        const Vec3 p = transform_point(m, points[i]);
-        HX_CHECK(is_finite(p));
-        low = min(low, p);
-        high = max(high, p);
-    }
-    const Vec3 c = to_f32((widen(low) + widen(high)) * 0.5);
-    // Rounding the midpoint can make one endpoint farther away.
-    const Vec3d a = widen(c) - widen(low), z = widen(high) - widen(c);
-    return {c, {outward(std::max(a.x, z.x)), outward(std::max(a.y, z.y)),
-                outward(std::max(a.z, z.z))}, quat_identity};
 }
 
 bool perpendicular(const Mat3d& frame) noexcept {
@@ -142,10 +125,20 @@ std::array<Vec3, 8> corners(const Obb& b) noexcept {
 }
 
 Aabb enclosing_aabb(const Obb& b) noexcept {
-    const auto [x, y, z] = basis(b).columns;
-    const auto e = b.half_extents_m;
-    const Vec3d r = magnitude(x) * e.x + magnitude(y) * e.y + magnitude(z) * e.z;
-    return {to_f32(widen(b.centre_m) - r), to_f32(widen(b.centre_m) + r)};
+    check(b);
+    Vec3d r = widen(b.half_extents_m);
+    if (!aligned(b)) {
+        const auto axes = obb_bounds::frame(b.rotation);
+        const auto e = b.half_extents_m;
+        r = {obb_bounds::radius({1, 0, 0}, axes, e), obb_bounds::radius({0, 1, 0}, axes, e),
+             obb_bounds::radius({0, 0, 1}, axes, e)};
+    }
+    const auto endpoint = [&](Vec3 c) {
+        using obb_bounds::add_up;
+        using obb_bounds::upper;
+        return Vec3{upper(add_up(c.x, r.x)), upper(add_up(c.y, r.y)), upper(add_up(c.z, r.z))};
+    };
+    return {-endpoint(-b.centre_m), endpoint(b.centre_m)};
 }
 
 bool contains(const Obb& b, Vec3 point_m) noexcept {
@@ -221,24 +214,22 @@ std::optional<f32> ray_hit_distance_m(const Ray& ray, const Obb& b) noexcept {
 Obb transform_obb(const Mat3x4& m, const Obb& b) noexcept {
     for (auto c : m.columns) HX_CHECK(is_finite(c));
     const auto axes = basis(b);
-    const auto centre = transform_point(m, b.centre_m);
-    HX_CHECK(is_finite(centre));
     const Mat3d map{{widen(m.columns[0]), widen(m.columns[1]), widen(m.columns[2])}};
+    const auto centre = to_f32(map * widen(b.centre_m) + widen(m.columns[3]));
     const auto unit = [](Vec3d v) {
         const auto a = magnitude(v);
         if (a.x + a.y + a.z == std::max({a.x, a.y, a.z})) return length_squared(v) == 1;
         return std::fabs(length_squared(v) - 1) <= 0x1p-21;
     };
+    Quat rotation = quat_identity;
     if (unit(map.columns[0]) && unit(map.columns[1]) && unit(map.columns[2]) &&
         perpendicular(map) && determinant(map) > 0) {
-        return {centre, b.half_extents_m, orientation(map) * b.rotation};
+        rotation = orientation(map) * b.rotation;
+    } else {
+        const auto image = map * axes;
+        if (perpendicular(image)) rotation = orientation(image);
     }
-    // Only scales along the source box's own axes keep the image rectangular.
-    const auto image = map * axes;
-    if (!perpendicular(image)) return refit(m, b);
-    const auto& [x, y, z] = image.columns;
-    const Vec3d scale{length(x), length(y), length(z)};
-    return {centre, to_f32(scale * widen(b.half_extents_m)), orientation(image)};
+    return {centre, obb_bounds::extents(m, b, centre, rotation), rotation};
 }
 
 }
