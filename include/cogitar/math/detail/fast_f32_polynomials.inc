@@ -38,7 +38,7 @@ HX_FAST_F32_INLINE fm valid_pow(ff x, ff y) {
 
 typedef struct {
     ff value;
-    fu low_bits;
+    ff encoded;
 } FastQuotient;
 
 HX_FAST_F32_INLINE FastQuotient fast_quotient(ff x) {
@@ -46,12 +46,21 @@ HX_FAST_F32_INLINE FastQuotient fast_quotient(ff x) {
     // All quotients have |x| < 116. At this bias the spacing is one, so nearest-even
     // rounding leaves the signed integer's low bits in the significand, even for x < 0.
     const ff biased = x + 0x1.8p23f;
-    const FastQuotient result = {biased - 0x1.8p23f, f_bits(biased)};
+    const FastQuotient result = {biased - 0x1.8p23f, biased};
 #else
     const ff rounded = f_round(x);
-    const FastQuotient result = {rounded, u_from_integral(rounded)};
+    const FastQuotient result = {rounded, rounded};
 #endif
     return result;
+}
+
+// Keep SIMD conversion at its original use site, out of the polynomial's live registers.
+HX_FAST_F32_INLINE fu quotient_low_bits(FastQuotient q) {
+#if defined(__cplusplus) || HX_FAST_WIDTH == 1
+    return f_bits(q.encoded);
+#else
+    return u_from_integral(q.encoded);
+#endif
 }
 
 typedef struct {
@@ -64,7 +73,7 @@ typedef struct {
 HX_FAST_F32_INLINE FastQuadrant quadrant(ff x) {
     const FastQuotient quotient = fast_quotient(f_mul(x, f_splat(0x1.45f306p-1f)));
     const ff q = quotient.value;
-    const fu qi = quotient.low_bits;
+    const fu qi = quotient_low_bits(quotient);
     // The high and middle products are exact for this domain even without FMA. The third
     // term keeps the residual accurate in ulps close to a zero or pole.
     ff r = f_madd(q, f_splat(-0x1.921f00p0f), x);
@@ -107,9 +116,9 @@ HX_FAST_F32_INLINE ff eval_sin(ff x) {
     p = f_madd(p, z, f_splat(-1.0f / 6.0f));
     const ff value = f_madd(p, f_mul(r, z), r);
 #if defined(__cplusplus) || HX_FAST_WIDTH == 1
-    return f_flip_sign(f_from_bits(f_bits(value) ^ (quotient.low_bits << 31)), x);
+    return f_flip_sign(f_from_bits(f_bits(value) ^ (quotient_low_bits(quotient) << 31)), x);
 #else
-    const fm flip = u_eq(u_and(quotient.low_bits, u_splat(1)), u_splat(1));
+    const fm flip = u_eq(u_and(quotient_low_bits(quotient), u_splat(1)), u_splat(1));
     return f_flip_sign(f_select(flip, f_neg(value), value), x);
 #endif
 }
@@ -227,7 +236,7 @@ HX_FAST_F32_INLINE ff eval_exp(ff x) {
     p = f_madd(p, r, f_splat(1.0f / 6.0f));
     p = f_madd(p, r, f_splat(0.5f));
     const ff poly = f_add(f_splat(1.0f), f_madd(p, f_mul(r, r), r));
-    const fu exponent = u_add(u_splat(127), quotient.low_bits);
+    const fu exponent = u_add(u_splat(127), quotient_low_bits(quotient));
     return f_mul(poly, f_from_bits(u_shl23(exponent)));
 }
 
