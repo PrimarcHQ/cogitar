@@ -150,6 +150,27 @@ TEST_CASE("polygon_convex_ring_gives_n_minus_2_triangles_in_either_winding") {
     }
 }
 
+// A different search order must not change the first valid ear or resurrect clipped corners.
+TEST_CASE("polygon_convex_chain_preserves_ear_order_across_block_boundaries") {
+    for (const u32 count : {63u, 64u, 65u, 257u}) {
+        Shape shape;
+        std::vector<Vec2d> chain;
+        for (u32 i = 0; i < count; ++i) {
+            const f64 x = i;
+            chain.push_back({x, x * x});
+        }
+        shape.add_ring(chain);
+        const auto result = run(shape);
+        REQUIRE(result.status == TriangulationStatus::ok);
+        // Every corner is convex. Clipping from the last corner makes a fan about its predecessor.
+        std::vector<u32> fan;
+        for (u32 i = 0; i < count - 2; ++i) {
+            fan.insert(fan.end(), {count - 2, i == 0 ? count - 1 : i - 1, i});
+        }
+        CHECK(result.triangles == fan);
+    }
+}
+
 TEST_CASE("polygon_concave_shapes_are_covered_without_overlap_or_spill") {
     SUBCASE("l_shape") {
         Shape shape;
