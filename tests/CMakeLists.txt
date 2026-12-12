@@ -13,6 +13,7 @@ add_executable(cogitar_unit
     unit/math/test_matrix.cpp unit/math/test_matrix_inverse.cpp unit/math/test_matrix_dispatch.cpp unit/math/test_world_position.cpp unit/math/test_world_rebasing.cpp
     unit/math/test_ulp.cpp unit/math/test_golden.cpp unit/math/fp_contraction_witness.cpp
     unit/math/test_f64_types.cpp unit/math/test_f64_replay.cpp unit/math/test_sin_pair.cpp
+    unit/math/test_veci.cpp
     unit/math/test_f64_matrix_conventions.cpp
     unit/math/test_mat3.cpp
     unit/math/test_inverse_trigonometric.cpp
