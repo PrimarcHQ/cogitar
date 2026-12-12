@@ -1,3 +1,4 @@
+// Keep the layouts and tiers on the same scenes so each uses identical scalar reference results.
 #include "base/cpu/tier.hpp"
 #include "batch_tiers.hpp"
 #include "cogitar/math/culling.hpp"
@@ -541,6 +542,7 @@ TEST_CASE("culling_public_functions_match_scalar_classify_for_every_bound_form_a
 }
 
 TEST_CASE("culling_dispatch_uses_the_requested_tier_when_supported") {
+    CHECK(math::detail::batch_kernels(math::batch_kernel_tier()) != nullptr);
     const char* forced = std::getenv("COGITAR_FORCE_TIER");
     if (forced == nullptr || forced[0] == '\0') return;
     for (const auto tier : hx::test::all_tiers) {

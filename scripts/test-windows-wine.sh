@@ -11,12 +11,5 @@ cmake -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="$root/cmake/xwin-clang-cl.cmake" \
     -DCMAKE_CROSSCOMPILING_EMULATOR="$(command -v wine)" -DXWIN_ROOT="$XWIN_ROOT"
 cmake --build "$build" -j3
+# CTest also builds and runs the base-only and full installed consumers.
 ctest --test-dir "$build" --output-on-failure
-
-cmake --install "$build" --prefix "$build/prefix"
-cmake -S "$root/tests/standalone_math" -B "$build/consumer" -G Ninja \
-    -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$root/cmake/xwin-clang-cl.cmake" \
-    -DCMAKE_CROSSCOMPILING_EMULATOR="$(command -v wine)" -DXWIN_ROOT="$XWIN_ROOT" \
-    -DCMAKE_PREFIX_PATH="$build/prefix"
-cmake --build "$build/consumer" -j3
-ctest --test-dir "$build/consumer" --output-on-failure

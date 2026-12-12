@@ -13,6 +13,7 @@ add_executable(cogitar_unit
     unit/math/test_matrix.cpp unit/math/test_matrix_inverse.cpp unit/math/test_matrix_dispatch.cpp unit/math/test_world_position.cpp unit/math/test_world_rebasing.cpp
     unit/math/test_ulp.cpp unit/math/test_golden.cpp unit/math/fp_contraction_witness.cpp
     unit/math/test_f64_types.cpp unit/math/test_f64_replay.cpp unit/math/test_sin_pair.cpp
+    unit/math/test_veci.cpp
     unit/math/test_f64_matrix_conventions.cpp
     unit/math/test_mat3.cpp
     unit/math/test_euler.cpp
@@ -23,7 +24,7 @@ add_executable(cogitar_unit
     unit/math/test_triangulation.cpp
     unit/math/test_tan.cpp unit/math/test_projection.cpp unit/math/test_camera_projections.cpp
     unit/math/test_pow.cpp unit/math/test_fast_f32.cpp unit/math/test_fast_f64.cpp
-    unit/math/test_transform.cpp)
+    unit/math/test_transform.cpp unit/math/test_issue_regressions.cpp)
 target_sources(cogitar_unit PRIVATE unit/math/test_batch.cpp unit/math/test_transform_batch.cpp
     unit/math/test_culling.cpp unit/math/test_scalar_fma.cpp)
 target_include_directories(cogitar_unit PRIVATE support "${PROJECT_SOURCE_DIR}/src/math")
@@ -203,3 +204,15 @@ target_link_libraries(cogitar_perf_triangulation PRIVATE cogitar::cogitar)
 add_executable(cogitar_package_smoke standalone_math/consumer.cpp)
 target_link_libraries(cogitar_package_smoke PRIVATE cogitar::cogitar)
 add_test(NAME cogitar_package_smoke COMMAND cogitar_package_smoke)
+
+add_executable(cogitar_base_smoke standalone_base/consumer.cpp)
+target_link_libraries(cogitar_base_smoke PRIVATE cogitar::base)
+add_test(NAME cogitar_base_smoke COMMAND cogitar_base_smoke)
+
+configure_file(installed_consumer.cmake.in installed_consumer.cmake @ONLY)
+foreach(layer IN ITEMS base math)
+    add_test(NAME cogitar_installed_${layer}
+        COMMAND "${CMAKE_COMMAND}" "-Dlayer=${layer}" "-Dconfig=$<CONFIG>"
+                "-Dmath_archive=$<TARGET_FILE_NAME:cogitar>"
+                -P "${CMAKE_CURRENT_BINARY_DIR}/installed_consumer.cmake")
+endforeach()

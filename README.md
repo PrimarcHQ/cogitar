@@ -21,6 +21,7 @@ The exact limits are in the [release notes](CHANGELOG.md).
 - f32 and f64 vectors, 4×4 and affine 3×4 matrices, quaternions and transforms
 - [Packed 3×3 matrices](docs/mat3.md) for linear maps and normal transforms
 - [Euler angles](docs/euler.md) in all six axis orders
+- [Packed integer vectors, grid arithmetic and lane masks](docs/integer-vectors.md)
 - Reversed-Z cameras for Vulkan and Metal, and origin rebasing for large worlds
 - Geometry: ray and overlap tests, a dynamic AABB tree, 3D convex hulls, triangulation
 - Batch transforms, skinning and frustum culling
@@ -39,6 +40,14 @@ With an installed package on `CMAKE_PREFIX_PATH`:
 ```cmake
 find_package(cogitar 1.0 CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE cogitar::cogitar)
+```
+
+For types, configuration, CPU support and assertion hooks without maths, install
+with `cmake --install build --component base` and use:
+
+```cmake
+find_package(cogitar CONFIG REQUIRED COMPONENTS base)
+target_link_libraries(my_app PRIVATE cogitar::base)
 ```
 
 Or fetch the source:

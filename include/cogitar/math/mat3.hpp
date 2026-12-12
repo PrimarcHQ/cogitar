@@ -66,6 +66,7 @@ inline constexpr Mat3d mat3d_identity{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
 }
 
 [[nodiscard]] constexpr f64 determinant(const Mat3d& m) noexcept {
+    // Mat3x4d has no determinant overload to delegate to.
     return dot(m.columns[0], cross(m.columns[1], m.columns[2]));
 }
 

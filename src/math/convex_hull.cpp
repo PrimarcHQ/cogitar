@@ -35,6 +35,8 @@ public:
     explicit PointTree(std::vector<Vec3d> points_m) : sorted_m_(std::move(points_m)) {
         HX_ASSERT(!sorted_m_.empty());
         HX_CHECK(sorted_m_.size() < none);
+        // Small leaves may force growth, but indices survive it and reserving for five-point
+        // leaves would waste space on balanced clouds.
         nodes_.reserve(2 * (sorted_m_.size() / leaf_count_max) + 1);
         nodes_.push_back({{}, {}, 0, static_cast<u32>(sorted_m_.size()), none});
         std::array<u32, depth_max> pending{};

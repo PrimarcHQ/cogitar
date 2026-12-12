@@ -223,6 +223,14 @@ TEST_CASE("convex_hull_ignores_duplicate_points") {
     check_hull(points, hull);
 }
 
+TEST_CASE("convex_hull_encloses_a_cluster_with_an_isolated_apex") {
+    // Identical interior points cannot be separated by a midpoint split.
+    Points points = cube_corners(1.0f);
+    points.insert(points.end(), 64, Vec3{0, 0, 0});
+    points.push_back({0, 20, 0});
+    check_hull(points, build_ok(points));
+}
+
 TEST_CASE("convex_hull_far_from_origin_scales_its_tolerance") {
     Points points = cube_corners(1.0f);
     test::MathRandom random(0xfa7u);
@@ -331,9 +339,11 @@ TEST_CASE("convex_hull_of_thin_needle_far_from_origin_contains_every_point") {
 }
 
 TEST_CASE("convex_hull_keeps_a_closed_hull_when_coarse_merges_collapse_a_needle") {
-    for (const u32 count : {11u, 17u}) {
+    constexpr std::pair<u32, u32> cases[]{{11, 56}, {13, 56}, {17, 56}, {23, 56}, {17, 121}};
+    for (const auto& [count, seed] : cases) {
         CAPTURE(count);
-        const Points points = needle(count, 56);
+        CAPTURE(seed);
+        const Points points = needle(count, seed);
         const auto hull = build_convex_hull(points, {.tolerance_m = 1.0e-3f});
         CHECK(hull.has_value());
         if (!hull) continue;

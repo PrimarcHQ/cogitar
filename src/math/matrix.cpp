@@ -604,6 +604,18 @@ std::optional<M> checked_inverse(const M& m) noexcept {
     return result;
 }
 
+template <class M>
+M require_inverse(const M& m) noexcept {
+#if HX_ASSERT_LEVEL >= 1
+    const auto result = try_inverse(m);
+    HX_CHECK(result.has_value());
+    return *result;
+#else
+    // Match unchecked affine inversion, including non-finite results on singular inputs.
+    return inverse_basis(m, determinant(m));
+#endif
+}
+
 }
 
 std::optional<Mat3> try_inverse(const Mat3& m) noexcept {
@@ -615,15 +627,11 @@ std::optional<Mat3d> try_inverse(const Mat3d& m) noexcept {
 }
 
 Mat3 inverse(const Mat3& m) noexcept {
-    const auto result = try_inverse(m);
-    HX_ASSERT(result.has_value());
-    return *result;
+    return require_inverse(m);
 }
 
 Mat3d inverse(const Mat3d& m) noexcept {
-    const auto result = try_inverse(m);
-    HX_ASSERT(result.has_value());
-    return *result;
+    return require_inverse(m);
 }
 
 Mat3x4 inverse(const Mat3x4& m) noexcept {
