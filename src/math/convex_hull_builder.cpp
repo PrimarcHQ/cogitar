@@ -1,4 +1,5 @@
 // Adapted from Jolt Physics ConvexHullBuilder (commit 6c9f691), MIT; see THIRD_PARTY_NOTICES.md.
+// Face reuse invalidates heap entries and conflict lists together, so their updates stay together.
 #include "convex_hull_builder.hpp"
 
 #include <algorithm>
