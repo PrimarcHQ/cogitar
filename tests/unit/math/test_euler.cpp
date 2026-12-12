@@ -62,14 +62,16 @@ TEST_CASE_TEMPLATE("euler product names pin axis signs and world-axis reversal",
     using T = Scalar<A>;
     for (auto [order, i, j, k] : products) {
         for (A a : {A{T(.1), 0, 0}, A{0, T(.2), 0}, A{0, 0, T(.3)}, A{T(.1), T(.2), T(.3)}}) {
-            auto r = axis_matrices(a);
+            // Round the reference product to f32 only once: two terms nearly cancel in ZYX.
+            auto r = axis_matrices(EulerAnglesd{a.x_rad, a.y_rad, a.z_rad});
             const auto expected = r[i] * r[j] * r[k];
             const auto actual = mat3_from_euler(a, order);
             for (int n = 0; n < 3; ++n) {
-                auto v = actual.columns[n], w = expected.columns[n];
-                CHECK(close_element(v.x, w.x));
-                CHECK(close_element(v.y, w.y));
-                CHECK(close_element(v.z, w.z));
+                const auto v = actual.columns[n];
+                const auto w = expected.columns[n];
+                CHECK(close_element(v.x, T(w.x)));
+                CHECK(close_element(v.y, T(w.y)));
+                CHECK(close_element(v.z, T(w.z)));
             }
         }
     }
