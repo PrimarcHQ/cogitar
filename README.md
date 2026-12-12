@@ -42,7 +42,7 @@ Or fetch the source:
 ```cmake
 include(FetchContent)
 FetchContent_Declare(cogitar GIT_REPOSITORY https://github.com/PrimarcHQ/cogitar.git
-    GIT_TAG v1.0.0)
+    GIT_TAG v1.0.1)
 FetchContent_MakeAvailable(cogitar)
 target_link_libraries(my_app PRIVATE cogitar::cogitar)
 ```
