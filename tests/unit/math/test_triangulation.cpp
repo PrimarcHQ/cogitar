@@ -1,4 +1,5 @@
 #include "cogitar/math/triangulation.hpp"
+#include "hx/test/child.hpp"
 #include "hx/test/test.hpp"
 #include "sample_random.hpp"
 
@@ -625,6 +626,21 @@ TEST_CASE("delaunay_grids_and_cocircular_points_keep_every_boundary_point") {
         expect_valid(points, delaunay_triangulate(points));
     }
 }
+
+#if defined(HX_POSIX)
+TEST_CASE("delaunay_rejects_invalid_insertion_orders_before_indexing_points") {
+    static constexpr std::array points{Vec2d{0, 0}, Vec2d{1, 0}, Vec2d{0, 1}};
+    CHECK(test::child_rejects([] {
+        (void)detail::delaunay_triangulate_in_order(points, std::array{0u, 1u}, {});
+    }));
+    CHECK(test::child_rejects([] {
+        (void)detail::delaunay_triangulate_in_order(points, std::array{0u, 1u, 1u}, {});
+    }));
+    CHECK(test::child_rejects([] {
+        (void)detail::delaunay_triangulate_in_order(points, std::array{0u, 1u, 3u}, {});
+    }));
+}
+#endif
 
 TEST_CASE("delaunay_is_valid_for_any_insertion_order") {
     // A shuffled order puts points inside the hull, on hull edges and on interior edges, which
