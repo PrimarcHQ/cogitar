@@ -18,6 +18,7 @@ add_executable(cogitar_unit
     unit/math/test_inverse_trigonometric.cpp
     unit/math/test_fp_determinism.cpp unit/math/fp_oracle.cpp
     unit/math/test_geometry.cpp unit/math/test_geometry_reference.cpp unit/math/test_bvh.cpp
+    unit/math/test_obb.cpp
     unit/math/test_convex_hull.cpp
     unit/math/test_triangulation.cpp
     unit/math/test_tan.cpp unit/math/test_projection.cpp unit/math/test_camera_projections.cpp
