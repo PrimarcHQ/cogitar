@@ -100,7 +100,13 @@ SIMD lanes. `f64/tan.c` also carries code copied from
 CORE-MATH's `src/binary64/pow/dint.h`, `pow.h` and `pow.c`, whose notices give the CERN and Inria
 lines below. `f32/tanf.c` and `f64/tan.c` are modified for MSVC, as the other files here are:
 128-bit integers go through `wide_uint.h` and compiler builtins through `cogitar/base/compiler.h`
-and `<math.h>`, with no change to the maths.
+and `<math.h>`. `f64/tan.c` also extends the short argument reduction to
+multiple turns for magnitudes up to 256 radians, retaining the full reduction
+near multi-turn cell boundaries and for larger arguments.
+
+`f32/sinf.c`, `f32/cosf.c`, `f32/asinf.c`, `f32/acosf.c`, `f64/tan.c`,
+`f64/atan2.c` and `f64/pow.c` now return a canonical quiet NaN at exceptional
+exits instead of passing through platform-dependent NaN signs and payloads.
 
 Copyright (c) 2022-2025 Alexei Sibidanov.
 Copyright (c) 2022-2025 Paul Zimmermann and Tom Hubrecht.
@@ -129,7 +135,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 The local `f32/sinf.c` and `f64/sin.c` files are modified from their upstream
-CORE-MATH counterparts. `f32/sincosf.h` and `f64/sin_pair.h` are Cogitar-added
+CORE-MATH counterparts. `canonical_nan.h`, `f32/sincosf.h` and `f64/sin_pair.h` are Cogitar-added
 headers, not modified upstream files.
 
 `hx_sincosf` in `f32/sinf.c` shares the reduction and polynomial work from the
