@@ -1,11 +1,17 @@
 #include "cogitar/math/world_position.hpp"
 
 #include "cogitar/base/assert.hpp"
+#include "cogitar/base/config.hpp"
 #include "cogitar/base/types.hpp"
 #include "cogitar/math/vec.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+
+#if defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
+#include <xmmintrin.h>
+#endif
 
 namespace hx::math {
 
@@ -145,6 +151,29 @@ RebaseResult rebase_origin(const RebaseOrigin& current, const WorldPosition& cam
 
 void shift_relative_positions(Vec3 shift_relative_m, std::span<Vec3> positions_m) noexcept {
     HX_ASSERT(is_finite_vec3(shift_relative_m));
+#if defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
+    // Four tightly packed xyz triples repeat every three registers. Rotating the shift
+    // instead of the data avoids both a transpose and a read past the last triple.
+    const auto [x, y, z] = shift_relative_m;
+    const __m128 shifts[] = {_mm_setr_ps(x, y, z, x), _mm_setr_ps(y, z, x, y),
+                             _mm_setr_ps(z, x, y, z)};
+    const __m128 bound = _mm_set1_ps(static_cast<f32>(relative_range_m_max));
+    while (positions_m.size() >= 4) {
+        __m128 packed[3];
+        static_assert(sizeof packed == 4 * sizeof(Vec3));
+        std::memcpy(packed, positions_m.data(), sizeof packed);
+        // With a finite shift the ordered range check also rejects every non-finite input.
+        __m128 valid = _mm_cmpeq_ps(bound, bound);
+        for (usize i = 0; i < 3; ++i) {
+            packed[i] = _mm_add_ps(packed[i], shifts[i]);
+            const __m128 magnitude = _mm_andnot_ps(_mm_set1_ps(-0.0f), packed[i]);
+            valid = _mm_and_ps(valid, _mm_cmple_ps(magnitude, bound));
+        }
+        HX_ASSERT(_mm_movemask_ps(valid) == 15);
+        std::memcpy(positions_m.data(), packed, sizeof packed);
+        positions_m = positions_m.subspan(4);
+    }
+#endif
     for (Vec3& position_m : positions_m) {
         HX_ASSERT(is_finite_vec3(position_m));
         position_m.x += shift_relative_m.x;
