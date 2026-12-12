@@ -2,7 +2,12 @@
 set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-export MSVC_ROOT=${1:-${MSVC_ROOT:-/mnt/slow/opt/msvc4}}
+export MSVC_ROOT=${1:-${MSVC_ROOT:?Pass the MSVC directory or set MSVC_ROOT}}
+command -v wine >/dev/null || { echo 'wine is required' >&2; exit 1; }
+if [[ ! -f "$MSVC_ROOT/bin/x64/cl" || ! -x "$MSVC_ROOT/bin/x64/cl" ]]; then
+    echo "Missing executable cl wrapper: $MSVC_ROOT/bin/x64/cl" >&2
+    exit 1
+fi
 export WINEPREFIX=${WINEPREFIX:-"$root/build/wine-prefix-msvc"}
 export WINEDEBUG=${WINEDEBUG:--all}
 export WINEDLLOVERRIDES=${WINEDLLOVERRIDES:-"mscoree,mshtml="}
