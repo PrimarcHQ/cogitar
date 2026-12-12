@@ -1,3 +1,4 @@
+// Keep the layouts and tiers on the same scenes so each uses identical scalar reference results.
 #include "base/cpu/tier.hpp"
 #include "batch_tiers.hpp"
 #include "cogitar/math/culling.hpp"
