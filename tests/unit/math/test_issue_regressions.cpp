@@ -59,7 +59,7 @@ void check_binary(std::array<S, N> a, std::array<S, N> b, std::array<S, N> expec
     }
 }
 
-// A2: exceptional neighbours must not change negative-base parity or reciprocal handling.
+// Exceptional neighbours must not change negative-base parity or reciprocal handling.
 TEST_CASE("pow isolates zero and subnormal neighbours") {
     std::array<f32, 4> bases{-2, 0, -2, 0x1p-149f};
     std::array<f32, 4> powers{3, 2, -2, 1};
@@ -72,7 +72,7 @@ TEST_CASE("pow isolates zero and subnormal neighbours") {
     }
 }
 
-// V1: discarding either zero sign loses the side of the branch cut at the origin.
+// Discarding either zero sign loses the side of the branch cut at the origin.
 TEST_CASE_TEMPLATE("atan2 preserves both zero signs across the cut", S, f32, f64) {
     constexpr S pi = std::numbers::pi_v<S>;
     constexpr std::array<S, 4> y{0, -0.0, 0, -0.0};
@@ -82,7 +82,7 @@ TEST_CASE_TEMPLATE("atan2 preserves both zero signs across the cut", S, f32, f64
     }
 }
 
-// A4: tiny-angle shortcuts must not flush or flip the least negative subnormal.
+// Tiny-angle shortcuts must not flush or flip the least negative subnormal.
 TEST_CASE("tan retains the signed minimum subnormals in either lane") {
     for (f64 x : {-0x1p-1074, 0x1p-1074}) {
         check_unary<f64, 2>({x, -x}, {x, -x}, math::tan, math::tan);
@@ -92,7 +92,7 @@ TEST_CASE("tan retains the signed minimum subnormals in either lane") {
     }
 }
 
-// A6: NaN payloads must not leak into replay or override the zero-exponent rule.
+// NaN payloads must not leak into replay or override the zero-exponent rule.
 TEST_CASE("acos and pow canonicalize exceptional lanes without losing signed zeros") {
     constexpr f32 nan = std::bit_cast<f32>(0x7fc00000u);
     constexpr f32 inf = std::numeric_limits<f32>::infinity();
@@ -103,7 +103,7 @@ TEST_CASE("acos and pow canonicalize exceptional lanes without losing signed zer
                          math::pow, math::pow);
 }
 
-// V2: rounding intermediate integer powers can move the final result by an ulp.
+// Rounding intermediate integer powers can move the final result by an ulp.
 TEST_CASE("pow rounds integer powers once even for a base one ulp above unity") {
     check_binary<f32, 2>({0xd.65874p-4f, -0xd.65874p-4f}, {4, 4}, {0x1.f74424p-2f, 0x1.f74424p-2f},
                          math::pow, math::pow);
@@ -111,18 +111,18 @@ TEST_CASE("pow rounds integer powers once even for a base one ulp above unity") 
     check_binary<f64, 1>({1 + 0x1p-52}, {0x1p52}, {0x1.5bf0a8b145769p1}, math::pow, math::pow);
 }
 
-// A1: a wrong quadrant in large-argument reduction reverses the cosine sign.
+// A wrong quadrant in large-argument reduction reverses the cosine sign.
 TEST_CASE("cos keeps the negative quadrant at two to the twenty-eighth") {
     check_unary<f32, 1>({0x1p28f}, {-0x1.5315d4p-3f}, math::cos, math::cos);
 }
 
-// P3: contracting just one product can leave a residue for parallel vectors.
+// Contracting just one product can leave a residue for parallel vectors.
 TEST_CASE("a normalized vector crossed with itself vanishes") {
     const auto n = normalize(Vec3{-1, 1, 0});
     CHECK(cross(n, n) == Vec3{});
 }
 
-// P2: aligned loads or a full-width tail can corrupt an in-place subspan.
+// Aligned loads or a full-width tail can corrupt an in-place subspan.
 TEST_CASE("transform_points accepts a Vec3 offset and preserves both neighbours") {
     alignas(16) Vec3 points[19]{};
     for (usize i = 0; i < 19; ++i)
@@ -136,7 +136,7 @@ TEST_CASE("transform_points accepts a Vec3 offset and preserves both neighbours"
     CHECK(points[18] == Vec3{18, 2, 3});
 }
 
-// G1: reciprocal slab tests can turn exact parallel contact into zero times infinity.
+// Reciprocal slab tests can turn exact parallel contact into zero times infinity.
 TEST_CASE("parallel rays agree on closed slab contact in exact and BVH queries") {
     const Aabb box{{0, 0, 0}, {1, 1, 1}};
     Bvh tree({.margin_m = 0});
@@ -159,7 +159,7 @@ TEST_CASE("parallel rays agree on closed slab contact in exact and BVH queries")
     }
 }
 
-// M1: column lengths alone miss rank loss, and singularity must not mask non-finite input.
+// Column lengths alone miss rank loss, and singularity must not mask non-finite input.
 TEST_CASE("affine inversion rejects rank loss while decomposition reports the cause") {
     static constexpr Mat3x4 flat{{{1, 0, 0}, {}, {0, 0, 1}, {}}};
     static constexpr Mat3x4 dependent{{{1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {}}};
@@ -182,7 +182,7 @@ void check_axis(V actual, V expected, int scale = 1) {
     CHECK(std::abs(actual.z - expected.z) <= tolerance);
 }
 
-// M3: reflection extraction must neither conjugate the rotation nor absorb shear.
+// Reflection extraction must neither conjugate the rotation nor absorb shear.
 TEST_CASE_TEMPLATE("decomposition preserves a reflected quarter turn", M, Mat3x4, Mat3x4d) {
     M matrix{{{0, 0, -2}, {0, 3, 0}, {-4, 0, 0}, {7, 8, 9}}};
     const auto result = decompose(matrix);
@@ -200,7 +200,7 @@ TEST_CASE_TEMPLATE("decomposition preserves a reflected quarter turn", M, Mat3x4
     CHECK(decompose(matrix).status == TransformStatus::shear);
 }
 
-// Q6: treating a near half-turn as a tie can reverse the shortest arc under key negation.
+// Treating a near half-turn as a tie can reverse the shortest arc under key negation.
 TEST_CASE_TEMPLATE("slerp crosses the half-turn boundary on the short arc", T, Transform,
                    Transformd) {
     using Q = decltype(T::rotation);
@@ -216,7 +216,7 @@ TEST_CASE_TEMPLATE("slerp crosses the half-turn boundary on the short arc", T, T
     }
 }
 
-// Q1: raw keys choose the tied arc by sign, whereas TRS keys represent the same rotation.
+// Raw keys choose the tied arc by sign, whereas TRS keys represent the same rotation.
 TEST_CASE_TEMPLATE("half-turn slerp distinguishes raw keys from transform keys", T, Transform,
                    Transformd) {
     using Q = decltype(T::rotation);
@@ -237,7 +237,7 @@ TEST_CASE_TEMPLATE("half-turn slerp distinguishes raw keys from transform keys",
     }
 }
 
-// Q5: composition drift can violate the unit precondition long before the final rotation.
+// Composition drift can violate the unit precondition long before the final rotation.
 TEST_CASE("normalized composition stays unit for cyclic and small rotations") {
     const auto compose = [](Quat step) {
         Quat q = quat_identity;

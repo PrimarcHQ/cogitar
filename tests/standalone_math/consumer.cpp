@@ -3,10 +3,10 @@
 #include "cogitar/math/mat4x4.hpp"
 #include "cogitar/math/transcendental.hpp"
 #include "cogitar/math/vec.hpp"
-#include "contraction.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <string_view>
 
@@ -17,7 +17,16 @@ int main() {
     const auto baseline = hx::cpu::build_baseline();
     const bool covers_baseline = (features.bits & baseline.bits) == baseline.bits;
     if (value != Vec2{0.0f, 1.0f} || !covers_baseline) return 1;
-    if (!hx::test::parallel_cross()) return 7;
+
+    // Independent loads keep the compiler from folding away a contraction residue.
+    const volatile Vec3 n = normalize(Vec3{-1, 1, 0});
+    const Vec3 a{n.x, n.y, n.z};
+    const Vec3 b{n.x, n.y, n.z};
+    const Vec3 result = cross(a, b);
+    if (result != Vec3{}) {
+        std::printf("expected zero cross: (%a, %a, %a)\n", result.x, result.y, result.z);
+        return 7;
+    }
 
     using enum hx::cpu::KernelTier;
     const auto tier = matrix_kernel_tier();
@@ -61,9 +70,8 @@ int main() {
     for (hx::u32 column = 0; column < 4; ++column) {
         const Vec4& reference = reference_product.columns[column];
         const Vec4& approx = fast.columns[column];
-        const float deltas[] = {
-            std::fabs(approx.x - reference.x), std::fabs(approx.y - reference.y),
-            std::fabs(approx.z - reference.z), std::fabs(approx.w - reference.w)};
+        const float deltas[] = {std::fabs(approx.x - reference.x), std::fabs(approx.y - reference.y),
+                                std::fabs(approx.z - reference.z), std::fabs(approx.w - reference.w)};
         for (float delta : deltas) {
             if (delta > kFmaElementSlack) return 4;
         }
