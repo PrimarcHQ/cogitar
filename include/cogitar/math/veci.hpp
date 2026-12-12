@@ -2,6 +2,8 @@
 
 #include "cogitar/math/vecd.hpp"
 
+#include <concepts>
+
 namespace hx::math {
 
 struct Vec2i {
@@ -72,9 +74,12 @@ namespace detail {
 template <class V>
 concept ComparableVector = IntegerVector<V> || FloatVector<V>;
 
+template <class V>
+constexpr usize lane_count = sizeof(V) / sizeof(decltype(V::x));
+
 template <class V, class Two, class Three, class Four>
-using SameWidth = std::conditional_t<requires(V v) { v.w; }, Four,
-                                     std::conditional_t<requires(V v) { v.z; }, Three, Two>>;
+using SameWidth = std::conditional_t<lane_count<V> == 4, Four,
+                                     std::conditional_t<lane_count<V> == 3, Three, Two>>;
 
 template <class V>
 using LaneMask = SameWidth<V, Vec2b, Vec3b, Vec4b>;
@@ -198,15 +203,15 @@ HX_INTEGER_SCALARS(floor_div)
 HX_INTEGER_SCALARS(floor_mod)
 #undef HX_INTEGER_SCALARS
 
-template <IntegerVector V>
-[[nodiscard]] constexpr V operator<<(V a, i32 count) noexcept {
+template <IntegerVector V, std::integral Count>
+[[nodiscard]] constexpr V operator<<(V a, Count count) noexcept {
     HX_CHECK(count >= 0 && count < 32);
     return detail::lanes<V>([count](auto x) { return static_cast<decltype(x)>(u32(x) << count); },
                             a);
 }
 
-template <IntegerVector V>
-[[nodiscard]] constexpr V operator>>(V a, i32 count) noexcept {
+template <IntegerVector V, std::integral Count>
+[[nodiscard]] constexpr V operator>>(V a, Count count) noexcept {
     HX_CHECK(count >= 0 && count < 32);
     return detail::lanes<V>([count](auto x) { return x >> count; }, a);
 }

@@ -36,6 +36,10 @@ TEST_CASE("integer vectors wrap at lane width but widen before dot products") {
     CHECK((-Vec2i{lo, 2} == Vec2i{lo, -2}));
     CHECK((abs_wrapping(Vec2i{lo, -2}) == Vec2i{lo, 2}));
     CHECK((Vec2u{0, 2} - 1 == Vec2u{UINT32_MAX, 1}));
+    CHECK((3 - Vec2i{lo, -2} == Vec2i{lo + 3, 5}));
+    CHECK((abs(Vec2i{-3, 4}) == Vec2i{3, 4}));
+    CHECK((widen(Vec4u8{255, 0, 128, 1}) == Vec4u{255, 0, 128, 1}));
+    CHECK(((Vec2u{2, 3} | 1u) ^ 2u) == (Vec2u{1, 1}));
     CHECK(((Vec2i{-4, 4} >> 1) == Vec2i{-2, 2}));
     CHECK(((Vec2i{1, 2} << 31) == Vec2i{lo, 0}));
     CHECK(((~Vec2u{0, 1} & 3u) == Vec2u{3, 2}));
@@ -50,6 +54,8 @@ TEST_CASE("integer vectors distinguish grid cells from truncating quotients") {
     CHECK((floor_mod(a, 16) == Vec2i{15, 0}));
     CHECK((a / 16 == Vec2i{0, -1}));
     CHECK((a % 16 == Vec2i{-1, 0}));
+    CHECK((floor_mod(Vec2i{1, -1}, -16) == Vec2i{-15, -1}));
+    CHECK((floor_div(Vec2u{19, 1}, 4u) == Vec2u{4, 0}));
     u32 state = 123;
     auto next = [&] {
         state = state * 1664525u + 1013904223u;
@@ -69,6 +75,8 @@ TEST_CASE("integer vectors distinguish grid cells from truncating quotients") {
 TEST_CASE("integer vectors retain mask order and the last packed span element") {
     const Vec4 a{1, 2, 3, 4}, b{2, 2, 1, 4};
     CHECK((less(a, b) == Vec4b{true, false, false, false}));
+    CHECK((equal(a, b) == Vec4b{false, true, false, true}));
+    CHECK((select(less(a, b), a, b) == Vec4{1, 2, 1, 4}));
     CHECK((select(equal(a, b), a, b) == b));
     CHECK(any(not_equal(a, b)));
     CHECK_FALSE(all(less_equal(a, b)));
@@ -108,6 +116,7 @@ TEST_CASE("integer vectors trap before invalid arithmetic or conversion") {
     CHECK(child_traps([] { (void)(Vec2i{lo, 2} / -1); }));
     CHECK(child_traps([] { (void)(Vec2i{lo, 2} % -1); }));
     CHECK(child_traps([] { (void)(Vec2u{} << 32); }));
+    CHECK(child_traps([] { (void)(Vec2u{} << 0x100000000ULL); }));
     CHECK(child_traps([] { (void)(Vec2i{} >> -1); }));
     CHECK(child_traps([] { (void)abs(Vec2i{0, lo}); }));
     CHECK(child_traps([] { (void)trunc_to_i32(Vec2{NAN, 0}); }));
