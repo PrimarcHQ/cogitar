@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstdlib>
 #include <limits>
 #include <span>
@@ -402,6 +403,26 @@ void sweep_pair(const Pair& p, u32 seed) {
         CAPTURE(std::string(p.name));
         CAPTURE(static_cast<int>(tiers[t]->tier));
         CHECK(mismatches[t] == 0);
+    }
+}
+
+// One rounding step at a ratio boundary must not change the quadrant or table choice.
+TEST_CASE("batch_atan2_keeps_scalar_bits_at_octant_and_ratio_boundaries") {
+    for (const auto* kernels : tiers_under_test()) {
+        for (const f64 scale : {0x1p-451, 0x1p-450, 1.0, 0x1p450, 0x1p451}) {
+            for (int k = 0; k <= 128; ++k) {
+                const f64 v = k * 0x1p-7 * scale;
+                const f64 below = std::nextafter(v, 0.0);
+                const f64 above = std::nextafter(v, scale * 2);
+                const std::array y{v, -v, below, -above, scale, -scale, scale, -scale, -0.0};
+                const std::array x{scale, -scale, -scale, scale, -below, above, v, -v, -scale};
+                std::array<f64, 9> out{};
+                kernels->atan2_f64(y.data(), x.data(), out.data(), out.size());
+                for (usize i = 0; i < out.size(); ++i) {
+                    REQUIRE(std::bit_cast<u64>(out[i]) == std::bit_cast<u64>(math::atan2(y[i], x[i])));
+                }
+            }
+        }
     }
 }
 
