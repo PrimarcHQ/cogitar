@@ -416,6 +416,27 @@ TEST_CASE("bvh_ray_max_distance_limits_candidates") {
     CHECK(count == 1);
 }
 
+// Strictly contained siblings cannot suppress a separating plane on the other branch.
+TEST_CASE("bvh_frustum_keeps_contact_and_stops_on_the_first_rejected_visit") {
+    const auto frustum = Frustum::from_view_projection(mat4x4_identity);
+    REQUIRE(frustum.has_value());
+    Bvh tree({.margin_m = 0});
+    for (i32 i = -8; i <= 8; ++i) {
+        const f32 x = static_cast<f32>(i) / 4;
+        (void)tree.insert({{x, 0, 0.5f}, {x, 0, 0.5f}}, static_cast<u64>(i + 8));
+    }
+    std::vector<u64> hits;
+    tree.query_frustum(*frustum, [&](ProxyId, u64 user) {
+        hits.push_back(user);
+        return true;
+    });
+    std::ranges::sort(hits);
+    CHECK(hits == std::vector<u64>{4, 5, 6, 7, 8, 9, 10, 11, 12});
+    usize calls = 0;
+    tree.query_frustum(*frustum, [&](ProxyId, u64) { return ++calls < 3; });
+    CHECK(calls == 3);
+}
+
 TEST_CASE("bvh_overlap_query_stops_when_the_callback_returns_false") {
     Bvh tree;
     for (u32 i = 0; i < 20; ++i) (void)tree.insert(Aabb{{0, 0, 0}, {1, 1, 1}});

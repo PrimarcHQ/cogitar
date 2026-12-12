@@ -2,10 +2,12 @@
 
 #include "batch.hpp"
 #include "cogitar/base/assert.hpp"
+#include "cogitar/math/bvh.hpp"
 #include "cogitar/math/world_position.hpp"
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <limits>
 #include <span>
@@ -290,6 +292,19 @@ FrustumRelation classify(const Frustum& frustum, const Sphere& sphere) noexcept 
 }
 
 namespace detail {
+
+bool narrow_frustum(const Frustum& frustum, const Aabb& box_m, u32& planes) noexcept {
+    const WideBounds box{widen(box_m.min_m), widen(box_m.max_m)};
+    for (u32 pending = planes; pending; pending &= pending - 1) {
+        const auto index = std::countr_zero(pending);
+        const PlaneSide relation = classify_bound(frustum.planes()[index], box);
+        if (relation == PlaneSide::back) return false;
+        // Enclosure makes the low support distance monotone, including after rounding.
+        // Contact is straddling, so a child on the plane still gets tested.
+        if (relation == PlaneSide::front) planes &= ~(1u << index);
+    }
+    return true;
+}
 
 FrustumRelation classify_planes(std::span<const Plane, 6> planes, const Sphere& sphere) noexcept {
     return classify_bound(planes, sphere);
