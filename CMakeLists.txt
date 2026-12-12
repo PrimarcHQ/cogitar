@@ -125,6 +125,7 @@ add_library(cogitar STATIC
     src/math/convex_hull.cpp src/math/convex_hull_builder.cpp src/math/convex_hull_merge.cpp
     src/math/bvh.cpp src/math/dispatch.cpp src/math/geometry.cpp src/math/matrix.cpp src/math/quat.cpp
     src/math/quatd.cpp
+    src/math/euler.cpp
     src/math/inverse_trigonometric.cpp src/math/pow.cpp src/math/projection.cpp
     src/math/scalar_kernels.cpp src/math/transcendental.cpp src/math/triangulation.cpp src/math/world_position.cpp
     ${cogitar_vendor_sources})
