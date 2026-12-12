@@ -3,6 +3,10 @@
 #include "cogitar/base/types.hpp"
 #include "cogitar/math/vec.hpp"
 
+#if (defined(__x86_64__) || defined(_M_X64)) && !defined(HX_SIMD_FORCE_SCALAR)
+#include <xmmintrin.h>
+#endif
+
 namespace hx::math {
 
 struct Quat {
@@ -21,12 +25,53 @@ static_assert(unit_quat_tolerance > 2.0f * unit_axis_tolerance);
 
 [[nodiscard]] Quat quat_from_axis_angle(Vec3 unit_axis, f32 angle_rad) noexcept;
 
-[[nodiscard]] constexpr Quat operator*(Quat a, Quat b) noexcept {
+namespace detail {
+
+[[nodiscard]] constexpr Quat quat_product_scalar(Quat a, Quat b) noexcept {
     const f32 w = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z;
     const f32 x = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y;
     const f32 y = a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x;
     const f32 z = a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w;
     return Quat{.x = x, .y = y, .z = z, .w = w};
+}
+
+#if (defined(__x86_64__) || defined(_M_X64)) && !defined(HX_SIMD_FORCE_SCALAR)
+[[nodiscard]] HX_FORCE_INLINE __m128 quat_term(__m128 a, __m128 b) noexcept {
+    __m128 product = _mm_mul_ps(a, b);
+#if defined(__GNUC__) || defined(__clang__)
+    // As for matrix products, contraction in the caller must not change the rounding.
+    __asm__("" : "+x"(product));
+#endif
+    return product;
+}
+
+[[nodiscard]] HX_FORCE_INLINE Quat quat_product_x86(Quat a, Quat b) noexcept {
+    const auto r = HX_BIT_CAST(__m128, b);
+    const auto w = quat_term(_mm_set1_ps(a.w), r);
+    const auto x = quat_term(_mm_set1_ps(a.x), _mm_shuffle_ps(r, r, _MM_SHUFFLE(0, 1, 2, 3)));
+    const auto y = quat_term(_mm_set1_ps(a.y), _mm_shuffle_ps(r, r, _MM_SHUFFLE(1, 0, 3, 2)));
+    const auto z = quat_term(_mm_set1_ps(a.z), _mm_shuffle_ps(r, r, _MM_SHUFFLE(2, 3, 0, 1)));
+    // Flip only the subtrahends, so each lane still accumulates in w, x, y, z order.
+    const auto wx = _mm_add_ps(w, _mm_xor_ps(x, _mm_setr_ps(0, -0.0f, 0, -0.0f)));
+    const auto wxy = _mm_add_ps(wx, _mm_xor_ps(y, _mm_setr_ps(0, 0, -0.0f, -0.0f)));
+    const auto result = _mm_add_ps(wxy, _mm_xor_ps(z, _mm_setr_ps(-0.0f, 0, 0, -0.0f)));
+    // XOR would also flip the sign of a NaN product.
+    if (HX_EXPECT(_mm_movemask_ps(_mm_cmpunord_ps(result, result)) != 0, 0)) {
+        return quat_product_scalar(a, b);
+    }
+    return HX_BIT_CAST(Quat, result);
+}
+#endif
+
+}
+
+[[nodiscard]] HX_FORCE_INLINE constexpr Quat operator*(Quat a, Quat b) noexcept {
+#if (defined(__x86_64__) || defined(_M_X64)) && !defined(HX_SIMD_FORCE_SCALAR)
+    if !consteval {
+        return detail::quat_product_x86(a, b);
+    }
+#endif
+    return detail::quat_product_scalar(a, b);
 }
 
 [[nodiscard]] constexpr Quat conjugate(Quat q) noexcept {

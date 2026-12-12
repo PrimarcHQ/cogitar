@@ -20,6 +20,27 @@
 using namespace hx;
 using namespace hx::math;
 
+// A permutation, changed subtraction sign or fused product can pass rotation-tolerance tests.
+TEST_CASE("quat_product_keeps_the_unfused_component_bits") {
+    using QBits = std::array<u32, 4>;
+    constexpr Quat i{1, 0, 0, 0}, j{0, 1, 0, 0};
+    static_assert((i * j) == Quat{0, 0, 1, 0});
+    hx::test::MathRandom random(0x7b120u);
+    const auto next = [&] { return random.next_f32_unit() * 2.0f - 1.0f; };
+    const auto check = [](Quat a, Quat b) {
+        const Quat product{a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+                           a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+                           a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+                           a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z};
+        CHECK(std::bit_cast<QBits>(a * b) == std::bit_cast<QBits>(product));
+    };
+    check({-0.0f, 0, -0.0f, 1}, {0, -0.0f, -0x1p-149f, 0});
+    for (int k = 0; k < 20000; ++k) {
+        const Quat a = normalize(Quat{next(), next(), next(), next()});
+        check(a, {next(), next(), next(), next()});
+    }
+}
+
 TEST_CASE("axis_angle_preserves_separate_sine_and_cosine_bits") {
     const auto check = [](f32 angle) {
         const f32 half = angle * 0.5f;
