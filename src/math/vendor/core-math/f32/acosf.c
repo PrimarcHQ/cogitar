@@ -24,6 +24,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+// Modified: AVX2 evaluates independent polynomial branches in parallel without regrouping sums.
 #include <stdint.h>
 #if defined(__AVX2__) && !defined(HX_SIMD_FORCE_SCALAR)
 #include <immintrin.h>

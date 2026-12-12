@@ -24,6 +24,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+// Modified: direct comparisons replace fmax and fmin for finite, nonzero magnitudes.
+
 /* References:
    [1] Bounds on Runs of Zeros and Ones for Algebraic Functions
        Tomás Lang, Jean-Michel Muller
