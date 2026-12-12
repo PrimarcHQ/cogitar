@@ -14,7 +14,9 @@ cmake --install build --config Release --prefix build/prefix
 Use a Visual Studio generator with `-A x64`. Add `-T ClangCL` for clang-cl.
 
 To test under Wine on Linux, run `scripts/test-windows-wine.sh /path/to/xwin/sdk`
-for clang-cl or `scripts/test-windows-msvc-wine.sh [msvc-dir]` for MSVC.
+for clang-cl or `scripts/test-windows-msvc-wine.sh /path/to/msvc` for MSVC.
+The MSVC directory must contain the executable `bin/x64/cl` wrapper. Set
+`MSVC_ROOT` to that directory to omit the argument.
 
 ## Options
 

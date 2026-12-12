@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <string_view>
 
@@ -16,6 +17,16 @@ int main() {
     const auto baseline = hx::cpu::build_baseline();
     const bool covers_baseline = (features.bits & baseline.bits) == baseline.bits;
     if (value != Vec2{0.0f, 1.0f} || !covers_baseline) return 1;
+
+    // Independent loads keep the compiler from folding away a contraction residue.
+    const volatile Vec3 n = normalize(Vec3{-1, 1, 0});
+    const Vec3 a{n.x, n.y, n.z};
+    const Vec3 b{n.x, n.y, n.z};
+    const Vec3 result = cross(a, b);
+    if (result != Vec3{}) {
+        std::printf("expected zero cross: (%a, %a, %a)\n", result.x, result.y, result.z);
+        return 7;
+    }
 
     using enum hx::cpu::KernelTier;
     const auto tier = matrix_kernel_tier();

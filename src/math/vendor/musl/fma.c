@@ -10,7 +10,8 @@
 
 HX_FENV_ACCESS()
 
-#define ASUINT64(x) ((union {double f; uint64_t i;}){x}).i
+union double_bits { double f; uint64_t i; };
+#define ASUINT64(x) ((union double_bits){x}).i
 #define ZEROINFNAN (0x7ff-0x3ff-52-1)
 
 struct num { uint64_t m; int e; int sign; };
