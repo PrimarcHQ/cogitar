@@ -3,6 +3,7 @@
 #if defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
 #include "matrix_x86.h"
 
+#include <atomic>
 #include <type_traits>
 #endif
 
@@ -14,10 +15,12 @@ namespace detail {
 using MatrixKernel = Mat4x4 (*)(const Mat4x4&, const Mat4x4&) noexcept;
 
 #if defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
+constinit std::atomic<bool> matrix_avx2_selected{false};
+
 template <CogitarMatrixKernel kernel>
 Mat4x4 matrix_x86(const Mat4x4& a, const Mat4x4& b) noexcept {
     static_assert(std::is_trivially_copyable_v<Mat4x4> && sizeof(Mat4x4) == 16 * sizeof(float));
-    Mat4x4 out{};
+    Mat4x4 out;
     kernel(&out, &a, &b);
     return out;
 }
@@ -66,6 +69,7 @@ const Dispatch& matrix_dispatch() noexcept {
         case avx512:
             return Dispatch{avx512, matrix_x86<cogitar_matrix_v4_fused>};
         case avx2:
+            matrix_avx2_selected.store(true, std::memory_order_relaxed);
             return Dispatch{avx2, matrix_x86<cogitar_matrix_v3_fused>};
         case sse4_2:
             return Dispatch{sse4_2, matrix_x86<cogitar_matrix_v2>};

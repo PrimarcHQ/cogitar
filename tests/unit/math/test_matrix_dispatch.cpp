@@ -110,4 +110,23 @@ TEST_CASE("matrix_fast_dispatch_matches_scalar_bits_when_kernel_tier_is_scalar")
     CHECK(fast == scalar);
 }
 
+// A cached fused path must still respect a forced unfused tier, in both column pairs.
+TEST_CASE("matrix fast products preserve the selected tier's rounding") {
+    constexpr f32 plus = 1.0f + 0x1p-13f;
+    constexpr f32 minus = 1.0f - 0x1p-13f;
+    constexpr Mat4x4 a{{{-1, 0, 1, 0}, {0, -1, 0, 1}, {plus, 0, 0, 0}, {0, plus, 0, 0}}};
+    constexpr Mat4x4 b{{{1, 0, minus, 0}, {0, 1, 0, minus},
+                        {-1, 0, -minus, 0}, {0, -1, 0, -minus}}};
+    const auto tier = matrix_kernel_tier();
+    const bool fused = tier == cpu::KernelTier::avx2 || tier == cpu::KernelTier::avx512 ||
+                       tier == cpu::KernelTier::neon;
+    // (1 + 2^-13)(1 - 2^-13) rounds to 1; only a fused subtraction retains -2^-26.
+    const f32 residue = fused ? -0x1p-26f : 0.0f;
+    const Mat4x4 product = multiply_dispatched(a, b, Determinism::fast);
+    CHECK(product.columns[0].x == residue);
+    CHECK(product.columns[1].y == residue);
+    CHECK(product.columns[2].x == -residue);
+    CHECK(product.columns[3].y == -residue);
+}
+
 }
