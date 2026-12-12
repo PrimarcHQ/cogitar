@@ -21,7 +21,7 @@ add_executable(cogitar_unit
     unit/math/test_triangulation.cpp
     unit/math/test_tan.cpp unit/math/test_projection.cpp unit/math/test_camera_projections.cpp
     unit/math/test_pow.cpp unit/math/test_fast_f32.cpp unit/math/test_fast_f64.cpp
-    unit/math/test_transform.cpp)
+    unit/math/test_transform.cpp unit/math/test_issue_regressions.cpp)
 target_sources(cogitar_unit PRIVATE unit/math/test_batch.cpp unit/math/test_transform_batch.cpp
     unit/math/test_culling.cpp unit/math/test_scalar_fma.cpp)
 target_include_directories(cogitar_unit PRIVATE support "${PROJECT_SOURCE_DIR}/src/math")
