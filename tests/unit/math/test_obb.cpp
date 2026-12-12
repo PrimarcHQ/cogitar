@@ -78,6 +78,34 @@ TEST_CASE("obb_nonuniform_world_scale_cannot_drop_shear") {
     CHECK(e.x * e.y * e.z <= 4.0f);
 }
 
+TEST_CASE("obb_small_shear_is_not_a_rigid_motion_on_a_long_box") {
+    auto shear = mat3x4_identity;
+    shear.columns[1].x = 0x1p-23f;
+    const Obb long_box{{}, {1, 0x1p23f, 1}, quat_identity};
+    CHECK(contains(transform_obb(shear, long_box), {2, 0x1p23f, 1}));
+}
+
+TEST_CASE("obb_aligned_scale_preserves_a_collapsed_rotated_rectangle") {
+    const Quat q = quat_from_axis_angle({0, 0, 1}, 0.7f);
+    const auto m = to_mat3x4(Transform{{}, q, {2, -3, 0}});
+    const auto flat = transform_obb(m, cube);
+    CHECK(flat.half_extents_m == Vec3{2, 3, 0});
+    CHECK_FALSE(contains(flat, {3, 3, 0}));
+}
+
+TEST_CASE("obb_forced_tiers_round_the_same_rational_corners") {
+    // A 1:3 half-angle ratio gives cos = 4/5, sin = 3/5.
+    constexpr f32 s = 0.316226959228515625f;
+    constexpr Obb b{{}, {1, 2, 1}, {0, 0, s, 3 * s}};
+    const auto points = corners(b);
+    const auto bounds = enclosing_aabb(b);
+    const auto bits = [](Vec3 v) { return std::bit_cast<std::array<u32, 3>>(v); };
+    CHECK(bits(points[7]) == bits({-0.4f, 2.2f, 1}));
+    CHECK(bits(points[1]) == bits({2, -1, -1}));
+    CHECK(bits(bounds.min_m) == bits({-2, -2.2f, -1}));
+    CHECK(bits(bounds.max_m) == bits({2, 2.2f, 1}));
+}
+
 TEST_CASE("obb_rigid_motion_composes_in_world_order_without_growing_extents") {
     const Quat turn{1, 0, 0, 0};
     const auto moved = transform_obb(to_mat3x4(Transform{{1, 2, 3}, turn}), turned);
