@@ -14,6 +14,7 @@ add_executable(cogitar_unit
     unit/math/test_ulp.cpp unit/math/test_golden.cpp unit/math/fp_contraction_witness.cpp
     unit/math/test_f64_types.cpp unit/math/test_f64_replay.cpp unit/math/test_sin_pair.cpp
     unit/math/test_f64_matrix_conventions.cpp
+    unit/math/test_mat3.cpp
     unit/math/test_inverse_trigonometric.cpp
     unit/math/test_fp_determinism.cpp unit/math/fp_oracle.cpp
     unit/math/test_geometry.cpp unit/math/test_geometry_reference.cpp unit/math/test_bvh.cpp
