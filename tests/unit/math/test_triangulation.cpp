@@ -88,9 +88,8 @@ void expect_exact_cover(const Shape& shape, const std::vector<u32>& triangles, u
     for (usize t = 0; t < triangles.size(); t += 3) {
         const Vec2d a = shape.vertices[triangles[t]], b = shape.vertices[triangles[t + 1]];
         const Vec2d c = shape.vertices[triangles[t + 2]];
-        const f64 turn = orient2d(a, b, c);
-        REQUIRE(turn > 0);
-        area += turn / 2;
+        REQUIRE(orient2d(a, b, c) > 0);
+        area += signed_area_m2(std::array{a, b, c});
     }
     const f64 expected = expected_area_m2(shape);
     CHECK(std::abs(area - expected) <= 1e-9 * expected);
@@ -169,6 +168,32 @@ TEST_CASE("polygon_convex_chain_preserves_ear_order_across_block_boundaries") {
         }
         CHECK(result.triangles == fan);
     }
+}
+
+TEST_CASE("polygon_concave_comb_preserves_blocked_ears_across_runs") {
+    Shape shape;
+    std::vector<Vec2d> ring{{0, 0}, {60, 0}, {60, 1}};
+    for (i32 tooth = 14; tooth >= 0; --tooth) {
+        const f64 x = 4.0 * tooth;
+        ring.insert(ring.end(), {{x + 3, 1}, {x + 3, 9}, {x + 1, 9}, {x + 1, 1}});
+    }
+    ring.push_back({0, 1});
+    shape.add_ring(ring);
+    const auto result = run(shape);
+    REQUIRE(result.status == TriangulationStatus::ok);
+
+    // The v1.0.3 order cuts every tooth before the fan along the base. Missing a
+    // reflex blocker lets a diagonal cross a gap between teeth.
+    std::vector<u32> expected{62, 63, 0, 62, 0, 1, 1, 2, 3};
+    for (u32 i = 3; i <= 59; i += 4) {
+        expected.insert(expected.end(), {i, i + 1, i + 2, i, i + 2, i + 3});
+    }
+    expected.insert(expected.end(), {59, 62, 1});
+    for (u32 i = 3; i < 59; i += 4) {
+        expected.insert(expected.end(), {1, i, i + 3, 1, i + 3, i + 4});
+    }
+    REQUIRE(result.triangles == expected);
+    expect_exact_cover(shape, result.triangles, 15);
 }
 
 TEST_CASE("polygon_concave_shapes_are_covered_without_overlap_or_spill") {
@@ -501,9 +526,9 @@ void expect_valid(std::span<const Vec2d> p, const Triangulation& t, bool delauna
         }
     }
     for (usize e = 0; e < t.triangles.size(); e += 3) {
-        const f64 turn = orient2d(p[t.triangles[e]], p[t.triangles[e + 1]], p[t.triangles[e + 2]]);
-        ccw = ccw && turn > 0;
-        area += turn / 2;
+        const Vec2d a = p[t.triangles[e]], b = p[t.triangles[e + 1]], c = p[t.triangles[e + 2]];
+        ccw = ccw && orient2d(a, b, c) > 0;
+        area += signed_area_m2(std::array{a, b, c});
     }
     CHECK(ccw);
     CHECK(twins);
