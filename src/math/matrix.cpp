@@ -1,7 +1,7 @@
 #include "cogitar/base/assert.hpp"
 #include "cogitar/base/config.hpp"
 #include "cogitar/base/types.hpp"
-#include "cogitar/math/mat3x4.hpp"
+#include "cogitar/math/mat3.hpp"
 #include "cogitar/math/mat4x4.hpp"
 #include "cogitar/math/mat4x4d.hpp"
 #include "cogitar/math/quat.hpp"
@@ -583,17 +583,63 @@ Quat quat_from_mat3x4(const Mat3x4& rotation_affine) noexcept {
     return normalize(q);
 }
 
+namespace {
+
+template <class M, class S>
+M inverse_basis(const M& m, S det) noexcept {
+    const S reciprocal = S(1) / det;
+    const auto& [a, b, c] = m.columns;
+    return transpose(M{{cross(b, c) * reciprocal, cross(c, a) * reciprocal,
+                        cross(a, b) * reciprocal}});
+}
+
+template <class M>
+std::optional<M> checked_inverse(const M& m) noexcept {
+    const auto det = determinant(m);
+    if (!std::isfinite(det) || det == 0) return std::nullopt;
+    const M result = inverse_basis(m, det);
+    for (const auto& column : result.columns) {
+        if (!is_finite(column)) return std::nullopt;
+    }
+    return result;
+}
+
+template <class M>
+M require_inverse(const M& m) noexcept {
+#if HX_ASSERT_LEVEL >= 1
+    const auto result = try_inverse(m);
+    HX_CHECK(result.has_value());
+    return *result;
+#else
+    // Match unchecked affine inversion, including non-finite results on singular inputs.
+    return inverse_basis(m, determinant(m));
+#endif
+}
+
+}
+
+std::optional<Mat3> try_inverse(const Mat3& m) noexcept {
+    return checked_inverse(m);
+}
+
+std::optional<Mat3d> try_inverse(const Mat3d& m) noexcept {
+    return checked_inverse(m);
+}
+
+Mat3 inverse(const Mat3& m) noexcept {
+    return require_inverse(m);
+}
+
+Mat3d inverse(const Mat3d& m) noexcept {
+    return require_inverse(m);
+}
+
 Mat3x4 inverse(const Mat3x4& m) noexcept {
     const f32 det = determinant(m);
     HX_ASSERT(std::isfinite(det));
     HX_ASSERT(det != 0.0f);
-    const f32 reciprocal = 1.0f / det;
-    const Vec3 r0 = cross(m.columns[1], m.columns[2]) * reciprocal;
-    const Vec3 r1 = cross(m.columns[2], m.columns[0]) * reciprocal;
-    const Vec3 r2 = cross(m.columns[0], m.columns[1]) * reciprocal;
-    const Vec3 c0{.x = r0.x, .y = r1.x, .z = r2.x};
-    const Vec3 c1{.x = r0.y, .y = r1.y, .z = r2.y};
-    const Vec3 c2{.x = r0.z, .y = r1.z, .z = r2.z};
+    const auto basis = inverse_basis(linear(m), det);
+    const auto& [c0, c1, c2] = basis.columns;
     const Vec3 t = m.columns[3];
     const Vec3 translation = -(c0 * t.x + c1 * t.y + c2 * t.z);
     // Every basis element is multiplied into the translation, and Inf times zero is NaN, so a
