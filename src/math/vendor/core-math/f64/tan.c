@@ -1724,12 +1724,13 @@ set_dd (double *h, double *l, uint64_t c1, uint64_t c0)
    return i and set h,l such that i/2^11+h+l approximates frac(x/(2pi)):
 
    | i/2^11 + h + l - frac(x/(2pi)) | < 2^-104.815,
-   with |h| < 2^-11 and |l| < 2^-52.36.
+   with |h| < 2^-11 and |l| < 2^-52.36, except for the multi-turn
+   shortcut below, which bounds relative error directly.
 */
 static int
 reduce_fast (double *h, double *l, double x)
 {
-  if (HX_EXPECT(x <= 0x1.921fb54442d17p+2, 1)) // x < 2*pi
+  if (HX_EXPECT(x <= 0x1p8, 1))
     {
       /* | CH+CL - 1/(2pi) | < 2^-110.523 */
 #define CH 0x1.45f306dc9c883p-3
@@ -1750,8 +1751,19 @@ reduce_fast (double *h, double *l, double x)
          Adding both errors yields:
          |h + l - x/(2pi)| < 2^-105 + 2^-107.871 < 2^-104.815.
       */
+      // For multiple turns CH*x < 41, so the exact residual and |CL*x|
+      // are each <= 2^-48. The rounded sum and constant error together
+      // cost < 2^-99 turns. Inside a cell, folding and subtracting the
+      // table offset (< 2^-24) are exact and leave the high word dominant.
+      // Both sine and cosine exceed 2^-22 in magnitude, so the relative
+      // error is < 2*pi*2^-77, tighter than the required 2^-67.814.
+      double cell = floor (*h * 0x1p11);
+      *h = fma (cell, -0x1p-11, *h);
+      if (x <= 0x1.921fb54442d17p+2 ||
+          (*h >= 0x1p-23 && *h <= 0x1p-11 - 0x1p-23))
+        return (int)cell & 0x7ff;
     }
-  else // x > 0x1.921fb54442d17p+2
+  // Large arguments and multi-turn cell edges need the full reduction.
     {
       b64u64_u t = {.f = x};
       int e = (t.u >> 52) & 0x7ff; /* 1025 <= e <= 2046 */
@@ -1931,7 +1943,8 @@ tan_fast (double *h, double *l, double x)
 
   /* now absx > 0x1.d12ed0af1a27ep-27 */
   int i = reduce_fast (h, l, absx);
-  /* | i/2^11 + h + l - frac(x/(2pi)) | < 2^-104.815 */
+  // The absolute bounds below refer to the full reduction; the shortcut
+  // already satisfies the relative bound used by the final interval.
 
   // if i >= 2^10: 1/2 <= frac(x/(2pi)) < 1 thus pi <= x <= 2pi
   // we use tan(pi+x) = tan(x)
@@ -1998,7 +2011,7 @@ tan_fast (double *h, double *l, double x)
      |l| <= 2^-52 |h| at input of evalPSfast() and evalPCfast() */
   fast_two_sum (h, l, *h, *l);
   // now -2^-24 < h < 2^-11+2^-24
-  // from comments in reduce_fast() we have |l| < 2^-52.36
+  // Renormalisation bounds the low word even for the multi-turn shortcut.
   double uh, ul;
   a_mul (&uh, &ul, *h, *h);
   ul = fma (*h + *h, *l, ul);
