@@ -1,5 +1,14 @@
 # Release notes
 
+## 1.0.3
+
+- **Performance:** scalar f64 `tan` is faster for multi-turn arguments, and the
+  scalar f32 `sin`, `cos`, `asin` and `acos` take shorter ordinary paths. The f64
+  `mat4` inverse is faster in Clang builds at x86-64-v3. Results are unchanged, bit
+  for bit, on every tier, and correctly rounded functions stay correctly rounded.
+- **Tests:** new coverage for both f64 inverse rejection paths and for NaN exits.
+- No API or ABI changes.
+
 ## 1.0.2
 
 - **Performance:** polygon triangulation (ear clipping), BVH frustum queries and
