@@ -426,6 +426,26 @@ TEST_CASE("batch_atan2_keeps_scalar_bits_at_octant_and_ratio_boundaries") {
     }
 }
 
+// Exercise every log table boundary, cancellation near one and both scale limits.
+TEST_CASE("batch_pow_preserves_scalar_bits_across_reductions") {
+    for (const auto* kernels : tiers_under_test()) {
+        for (int k = 181; k <= 363; ++k) {
+            const f64 v = k * 0x1p-8;
+            const f64 below = std::nextafter(v, 0.0);
+            const f64 above = std::nextafter(v, 2.0);
+            for (const f64 e : {0x1p-100, 0.5, 3.125, 1024.0, 0x1p16}) {
+                const std::array x{v, below, above, v, below, above, 0x1p-512, 0x1p512, -v};
+                const std::array y{e, e, e, -e, -e, -e, e, -e, e};
+                std::array<f64, 9> out{};
+                kernels->pow_f64(x.data(), y.data(), out.data(), out.size());
+                for (usize i = 0; i < out.size(); ++i) {
+                    REQUIRE(std::bit_cast<u64>(out[i]) == std::bit_cast<u64>(math::pow(x[i], y[i])));
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE("batch_pairs_match_scalar_bit_for_bit_on_ten_million_inputs_per_tier") {
     for (const auto& p : pairs) {
         sweep_pair<f32>(p, 0x9a12u + static_cast<u32>(p.name[1]));
