@@ -2,6 +2,8 @@
 
 #include "cogitar/math/obb.hpp"
 
+#include <utility>
+
 namespace hx::math::obb_bounds {
 
 // A final directed f32 cast alone cannot recover a contribution lost to
