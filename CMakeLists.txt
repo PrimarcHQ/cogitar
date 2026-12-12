@@ -120,8 +120,10 @@ if(cogitar_x86 AND COGITAR_X86_LEVEL EQUAL 3)
     list(REMOVE_ITEM cogitar_vendor_sources ${cogitar_core_math_sources})
 endif()
 
+add_library(hx_base STATIC ${cogitar_base_sources} src/base/assert.cpp src/base/cpu/tier.cpp)
+add_library(cogitar::base ALIAS hx_base)
+set_target_properties(hx_base PROPERTIES EXPORT_NAME base CXX_EXTENSIONS NO POSITION_INDEPENDENT_CODE YES)
 add_library(cogitar STATIC
-    ${cogitar_base_sources} src/base/assert.cpp src/base/cpu/tier.cpp
     src/math/convex_hull.cpp src/math/convex_hull_builder.cpp src/math/convex_hull_merge.cpp
     src/math/bvh.cpp src/math/dispatch.cpp src/math/geometry.cpp src/math/matrix.cpp src/math/quat.cpp
     src/math/quatd.cpp
@@ -131,17 +133,21 @@ add_library(cogitar STATIC
 add_library(cogitar::cogitar ALIAS cogitar)
 set_target_properties(cogitar PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO
     CXX_EXTENSIONS NO POSITION_INDEPENDENT_CODE YES)
-target_include_directories(cogitar PUBLIC
+target_link_libraries(cogitar PUBLIC cogitar::base)
+target_include_directories(cogitar PRIVATE src)
+target_include_directories(hx_base PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
     "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
     PRIVATE src)
-target_compile_features(cogitar PUBLIC cxx_std_23)
-target_compile_definitions(cogitar PUBLIC HX_ASSERT_LEVEL=1)
+target_compile_features(hx_base PUBLIC cxx_std_23)
+target_compile_definitions(hx_base PUBLIC HX_ASSERT_LEVEL=1)
 # Lets the headers check that library code compiles their inline functions as consumers do.
 target_compile_definitions(cogitar PRIVATE COGITAR_LIBRARY_SOURCE)
+target_compile_definitions(hx_base PRIVATE COGITAR_LIBRARY_SOURCE)
 if(COGITAR_SCALAR_ONLY)
-    target_compile_definitions(cogitar PUBLIC HX_SIMD_FORCE_SCALAR)
+    target_compile_definitions(hx_base PUBLIC HX_SIMD_FORCE_SCALAR)
 endif()
+target_compile_options(hx_base PRIVATE ${cogitar_fp} "${cogitar_no_vector}")
 target_compile_options(cogitar PRIVATE ${cogitar_fp} "${cogitar_no_vector}")
 target_compile_options(cogitar INTERFACE ${cogitar_consumer_fp})
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -152,19 +158,20 @@ if(cogitar_sanitize_runtime)
     # inline std::vector members, and if the linker keeps an uninstrumented copy, its missing
     # container annotations show up as false container-overflow reports. Installed consumers
     # choose their own instrumentation, so the export keeps only the runtime link below.
-    target_compile_options(cogitar PUBLIC "$<BUILD_INTERFACE:${cogitar_sanitize_compile}>")
+    target_compile_options(hx_base PUBLIC "$<BUILD_INTERFACE:${cogitar_sanitize_compile}>")
     # libc++ annotates vectors under ASan by default; libstdc++ only with this define.
-    target_compile_definitions(cogitar PUBLIC "$<BUILD_INTERFACE:_GLIBCXX_SANITIZE_VECTOR=1>")
+    target_compile_definitions(hx_base PUBLIC "$<BUILD_INTERFACE:_GLIBCXX_SANITIZE_VECTOR=1>")
     # A static archive does not link the runtimes needed by its instrumented objects.
-    target_link_options(cogitar INTERFACE ${cogitar_sanitize_runtime})
+    target_link_options(hx_base INTERFACE ${cogitar_sanitize_runtime})
 endif()
 
 if(cogitar_x86)
-    target_compile_definitions(cogitar PUBLIC HX_X86_LEVEL=${COGITAR_X86_LEVEL})
+    target_compile_definitions(hx_base PUBLIC HX_X86_LEVEL=${COGITAR_X86_LEVEL})
     # The level only reaches the kernel objects: the library's own code, like its consumers, stays at
     # the baseline, so inline header functions compile the same everywhere.
     if(NOT cogitar_native_msvc)
         target_compile_options(cogitar PRIVATE "${cogitar_clang}-march=x86-64")
+        target_compile_options(hx_base PRIVATE "${cogitar_clang}-march=x86-64")
         set_property(SOURCE src/base/cpu/x86_detect.cpp APPEND PROPERTY
             COMPILE_OPTIONS "${cogitar_clang}-mxsave")
     endif()
@@ -172,11 +179,11 @@ if(cogitar_x86)
     # start-up check, and run their FMA and AVX instructions on any CPU.
     if(COGITAR_X86_LEVEL GREATER 1)
         if(WIN32)
-            target_link_options(cogitar INTERFACE "LINKER:/INCLUDE:cogitar_x86_baseline_checked")
+            target_link_options(hx_base INTERFACE "LINKER:/INCLUDE:cogitar_x86_baseline_checked")
         elseif(APPLE)
-            target_link_options(cogitar INTERFACE "LINKER:-u,_cogitar_x86_baseline_checked")
+            target_link_options(hx_base INTERFACE "LINKER:-u,_cogitar_x86_baseline_checked")
         else()
-            target_link_options(cogitar INTERFACE "LINKER:-u,cogitar_x86_baseline_checked")
+            target_link_options(hx_base INTERFACE "LINKER:-u,cogitar_x86_baseline_checked")
         endif()
     endif()
 endif()
@@ -273,9 +280,12 @@ configure_package_config_file(cmake/cogitarConfig.cmake.in
     "${CMAKE_CURRENT_BINARY_DIR}/cogitarConfig.cmake" INSTALL_DESTINATION "${cogitar_package_dir}")
 write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/cogitarConfigVersion.cmake"
     COMPATIBILITY SameMajorVersion)
+install(TARGETS hx_base EXPORT cogitarBaseTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT base)
+install(DIRECTORY include/cogitar/base DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/cogitar" COMPONENT base)
+install(EXPORT cogitarBaseTargets NAMESPACE cogitar:: DESTINATION "${cogitar_package_dir}" COMPONENT base)
 install(TARGETS cogitar EXPORT cogitarTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-install(DIRECTORY include/cogitar DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
-install(FILES LICENSE THIRD_PARTY_NOTICES.md DESTINATION "${CMAKE_INSTALL_DATADIR}/cogitar")
+install(DIRECTORY include/cogitar/math DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/cogitar")
+install(FILES LICENSE THIRD_PARTY_NOTICES.md DESTINATION "${CMAKE_INSTALL_DATADIR}/cogitar" COMPONENT base)
 install(EXPORT cogitarTargets NAMESPACE cogitar:: DESTINATION "${cogitar_package_dir}")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/cogitarConfig.cmake"
-    "${CMAKE_CURRENT_BINARY_DIR}/cogitarConfigVersion.cmake" DESTINATION "${cogitar_package_dir}")
+    "${CMAKE_CURRENT_BINARY_DIR}/cogitarConfigVersion.cmake" DESTINATION "${cogitar_package_dir}" COMPONENT base)
