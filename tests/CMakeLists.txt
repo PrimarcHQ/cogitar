@@ -201,3 +201,7 @@ target_link_libraries(cogitar_perf_triangulation PRIVATE cogitar::cogitar)
 add_executable(cogitar_package_smoke standalone_math/consumer.cpp)
 target_link_libraries(cogitar_package_smoke PRIVATE cogitar::cogitar)
 add_test(NAME cogitar_package_smoke COMMAND cogitar_package_smoke)
+
+add_executable(cogitar_base_smoke standalone_base/consumer.cpp)
+target_link_libraries(cogitar_base_smoke PRIVATE cogitar::base)
+add_test(NAME cogitar_base_smoke COMMAND cogitar_base_smoke)
