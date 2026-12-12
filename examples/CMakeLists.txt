@@ -1,0 +1,5 @@
+add_executable(cogitar_vector_matrix vector_matrix.cpp)
+target_link_libraries(cogitar_vector_matrix PRIVATE cogitar::cogitar)
+
+add_executable(cogitar_dispatch_info dispatch_info.cpp)
+target_link_libraries(cogitar_dispatch_info PRIVATE cogitar::cogitar)

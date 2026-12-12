@@ -1,0 +1,3 @@
+# Preserve upstream names and expression structure for review against the pinned source.
+InheritParentConfig: false
+Checks: '-*,clang-analyzer-*,bugprone-sizeof-expression'

@@ -1,0 +1,26 @@
+include_guard(GLOBAL)
+
+set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_SYSTEM_PROCESSOR AMD64)
+
+set(CMAKE_C_COMPILER clang-cl)
+set(CMAKE_CXX_COMPILER clang-cl)
+set(CMAKE_LINKER lld-link)
+set(CMAKE_AR llvm-lib)
+set(CMAKE_RC_COMPILER llvm-rc)
+set(CMAKE_MT llvm-mt)
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
+
+set(CMAKE_TRY_COMPILE_PLATFORM_VARIABLES XWIN_ROOT)
+set(XWIN_ROOT "$ENV{XWIN_ROOT}" CACHE PATH "Root of the xwin SDK with crt/ and sdk/")
+
+foreach(dir IN ITEMS crt/include sdk/include/ucrt sdk/include/shared sdk/include/um)
+    if(NOT IS_DIRECTORY "${XWIN_ROOT}/${dir}")
+        message(FATAL_ERROR "Missing xwin directory: ${XWIN_ROOT}/${dir}")
+    endif()
+    string(APPEND CMAKE_C_FLAGS_INIT " -imsvc \"${XWIN_ROOT}/${dir}\"")
+    string(APPEND CMAKE_CXX_FLAGS_INIT " -imsvc \"${XWIN_ROOT}/${dir}\"")
+endforeach()
+foreach(dir IN ITEMS crt/lib/x86_64 sdk/lib/ucrt/x86_64 sdk/lib/um/x86_64)
+    string(APPEND CMAKE_EXE_LINKER_FLAGS_INIT " /libpath:\"${XWIN_ROOT}/${dir}\"")
+endforeach()

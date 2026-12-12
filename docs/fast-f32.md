@@ -1,0 +1,216 @@
+# Fast f32 transcendentals (PV-1-022)
+
+Use `cogitar/math/fast_transcendental.hpp` only outside simulation. There is
+no mode switch on the ordinary API: it keeps its existing kernels and
+results. Fast span dispatch shares its ISA selector, not its function table.
+No transcendental API takes a `Determinism` argument. The fast kernels use
+FMA only through explicit intrinsics; contraction remains off, and the
+scalar and SSE4.2 kernels are unfused.
+Inputs outside the fast domains, including NaNs and infinities, use the ordinary functions.
+Mixed blocks use scalar fast calls so ordinary fallback stays per input.
+
+## Evidence (read 2026-12-11)
+
+- **SLEEF 3.9.0** (`906ca7512ee483296780a81a21b9ca715d40dfe1`, Boost).
+  `docs/aarch64.xhtml:147–224,255–332,687–819,850–927,1120–1143,1662–2063`
+  gives the u35/u10 accuracy tiers (pow and exp use u10).
+  `src/libm/sleefsimdsp.c:598–675,736–881,975–1015,1641–1678` shows split
+  trig reduction, table-backed large-argument reduction and the u10
+  double-float residual. `1749–1979` shows inverse-trig argument folding;
+  `1990–2048,2274–2304,2366–2387` shows log's mantissa reduction, exp's
+  split-ln2 reduction and pow's higher-precision log/exp composition.
+- **DirectXMath** (`93e6399d6d15e1e57f80b5cea04d5a8eb892d693`, MIT).
+  `Inc/DirectXMathMisc.inl:2195–2220` (`XMScalarSinEst`) and
+  `Inc/DirectXMathVector.inl:5142–5183` (`XMVectorSinEst`) reduce modulo
+  2π, reflect to ±π/2, then use a degree-7 minimax polynomial. This is an
+  estimate, not evidence of a 4-ULP bound near nonzero multiples of π.
+- **Arm Optimized Routines** (`864fb5e16e6fea44e74fd0f05bcd334e5d38c7ed`,
+  MIT OR Apache-2.0). `math/sinf.c:12–16,31–63` and `math/cosf.c:13–17,29–59`
+  report 0.5607 ULP and switch from small to large reduction. `math/expf.c:12–20,68–83`
+  reports 0.502 ULP with table scaling; `math/logf.c:12–19,49–73` reports
+  0.818 ULP with table-based mantissa reduction; `math/powf.c:12–20,25–105`
+  reports 0.82 ULP using table-based log2/exp2 and wider intermediates.
+
+The kernels use series coefficients and split constants derived from the
+mathematical formulas, not upstream code or coefficient tables. Bounded fast
+domains avoid a large-argument reducer and limit pow's logarithm error.
+The π split truncates π/2 and then its residual to 17 significant bits,
+rounds the remaining residual to binary32, and doubles the three parts
+for reduction modulo π. The ln2 pair truncates ln2 to 17 significant bits
+and rounds its residual to binary32. The truncated terms let the small
+integer quotients multiply them exactly without FMA.
+Intrinsic semantics were checked against Apple Clang 21.0.0's resource headers:
+`arm_neon.h:40786,41027,50216,54363` (round, FMA, divide, mask reduction);
+`smmintrin.h:223`, `avx2intrin.h:689`, `fmaintrin.h:532` and
+`avx512fintrin.h:3407` (SSE rounding, AVX2 compare/FMA, AVX-512 masked blend).
+
+## Reproduce
+
+Run `cogitar_unit` with `--test-case="fast f32*,ordinary f32 batches*"` under the
+desired `COGITAR_FORCE_TIER`. Each function uses at least 1,048,579 seeded
+value samples; unary cases add exponent-stratified input words where applicable
+and neighbours of endpoints and trig zeros/poles. Atan2 adds 1,048,579 signed
+normal pairs spanning the exponent range. The check counts representable f32
+steps from ordinary Cogitar and retains a 4-step limit.
+
+Build and run the opt-in sweep from the Cogitar worktree (not part of CTest):
+
+```bash
+cmake -S . -B build/sweep -DCMAKE_BUILD_TYPE=Release
+cmake --build build/sweep --target cogitar_sweep_fast_f32 cogitar_tier_probe -j8
+for tier in scalar sse42 avx2 avx512 neon; do
+    if time scripts/run_unit_forced_tier.sh "$tier" build/sweep/tests/cogitar_tier_probe \
+        build/sweep/tests/cogitar_sweep_fast_f32; then
+        continue
+    else
+        status=$?
+        if [ "$status" -ne 77 ]; then exit "$status"; fi
+    fi
+done
+```
+
+Use `-j6` for the Mac build. The sweep uses six workers and prints the selected
+tier, count, maximum and first argmax in API argument order. A maximum above
+4 steps fails the run; unsupported forced tiers are skipped by the probe.
+Each unary sweep includes every binary32 in its fast domain, including both
+zeros and both signs where allowed. Batch calls are padded with the final
+valid input when necessary, so the last domain value is tested on SIMD.
+The scalar run also measures the scalar code used for SIMD tails.
+On scalar, the sweep additionally checks that the public inline unary and pow
+results have exactly the same bits as the unfused C span kernels.
+
+The binary sweeps are exhaustive along one axis, not over both inputs:
+
+- `pow(x,y)`: every f32 base in `[0.4f, 2.5f]` at `y = -2 + i/8`
+  for `i = 0..32` (733,583,796 pairs), plus a separate seeded dense sweep over both arguments
+  in `cogitar_unit`. Ordinary f32 `pow` uses correctly rounded CORE-MATH.
+  Its oracle budget is 0 ULP against the rounded MPFR results in
+  `tests/unit/math/test_pow.cpp`, not zero error against the unrounded real value.
+- `atan2(y,x)`: all 4,261,412,864 signed normal f32 `y` values for each of
+  the 16 `x` values formed by taking both signs of
+  `0x1p-126`, `0x1.6a09e6p-90`, `0x1.555556p-54`, `0x1.8p-18`, `0x1p0`,
+  `0x1.aaaaaap36`, `0x1.4p82`, and `0x1.fffffep127` (68,182,605,824 pairs).
+
+Build and run `cogitar_perf_fast_f32` in Release. It reports median ns/element
+from seven interleaved trials of 200 calls on 4,096-element spans. Both APIs
+see the same inputs inside their fast domains; optional argument `sin` (or
+another function name) reports only that row. Fallback-heavy inputs are not
+represented by these timings.
+With `sin scalar` (or `cos`, `tan` or `pow` followed by `scalar`), it calls the
+scalar API directly in a loop with a volatile output. Set `COGITAR_PROFILE=1`
+to extend each trial for sampling. `pow wide` times both APIs on scalar and
+span inputs in the expanded domain.
+
+## Original Mac result
+
+Apple M2 Max, Apple Clang 21.0.0, arm64 Release. Both sweep runs exited 0
+(scalar 183.255 s, NEON 99.961 s). Maxima count representable f32 steps
+from ordinary Cogitar, with argument tuples in API order.
+
+| Function | Inputs per tier | Scalar max / argmax | NEON max / argmax |
+|---|---:|---|---|
+| sin | 2,214,592,514 | 2 / `0x1.42fa3p+0` | 2 / `0x1.6a11e4p+0` |
+| cos | 2,214,592,514 | 2 / `0x1.f5a7ap+2` | 2 / `0x1.f5a7ap+2` |
+| tan | 2,214,592,514 | 3 / `0x1.7ee65p-1` | 3 / `0x1.0a9506p+0` |
+| asin | 2,130,706,434 | 2 / `0x1.000004p-1` | 2 / `0x1.000008p-1` |
+| acos | 2,130,706,434 | 1 / `0x1.110b48p-26` | 1 / `0x1.110b48p-26` |
+| atan | 4,278,190,080 | 3 / `0x1.a8fe16p-2` | 3 / `0x1.ae8fdep-2` |
+| atan2 | 68,182,605,824 | 3 / `(0x1.2c0adp-91, 0x1.6a09e6p-90)` | 3 / `(0x1.2c0adp-91, 0x1.6a09e6p-90)` |
+| exp | 2,235,564,034 | 1 / `0x1p-24` | 1 / `0x1p-24` |
+| log | 2,130,706,432 | 2 / `0x1.4924fep-1` | 2 / `0x1.4924fep-1` |
+| pow | 553,648,161 | 3 / `(0x1.27713ep-1, 0x1.ep+0)` | 3 / `(0x1.2461e2p-1, -0x1.ep+0)` |
+
+The eight unary maxima are exhaustive on these tiers. For `atan2` and `pow`,
+4 ULP is an empirical target with one step of margin over the measured
+slices, not a guaranteed bound for every pair. SSE4.2 and AVX2 matched these
+maxima at `90eff69` on the original `pow` domain.
+
+The original in-domain NEON timings were:
+
+| Function | Fast ns/element | Ordinary ns/element |
+|---|---:|---:|
+| sin | 0.598 | 2.302 |
+| cos | 0.700 | 2.133 |
+| tan | 0.740 | 2.056 |
+| asin | 0.689 | 4.411 |
+| acos | 0.768 | 4.708 |
+| atan | 0.849 | 2.051 |
+| atan2 | 1.166 | 3.724 |
+| exp | 0.450 | 1.522 |
+| log | 0.672 | 1.716 |
+| pow | 1.535 | 71.330 |
+
+Sin had the highest fast time in the first pass. Disassembly showed both
+polynomials and stack reloads for constants on its common path. One attempt
+reduced modulo π and evaluated just one polynomial, dropping the hot loop
+from 12 to 9 vector FMLAs. Eleven alternating baseline/candidate Release
+runs gave sin medians of 0.742 → 0.597 ns/element (−19.5%); observed ranges
+were 0.723–0.752 and 0.572–0.613, respectively (Mann–Whitney U=0).
+No harness, input or build-flag change was needed.
+
+## Scalar inline path and wider pow (PM1)
+
+The public C++ inline path and the C scalar/SIMD kernels share the same
+polynomials. If the compiler provides [`__builtin_assoc_barrier`][gcc-barrier],
+the inline path uses it on each product to block contraction even after
+inlining. Otherwise (including Clang and native MSVC), scalar calls use the
+unfused library kernel. [Clang documents][clang-fp] that `-ffp-contract=fast`
+overrides `contract(off)`. On Apple Clang 21, marking only the product strict
+prevented inlining, and forcing it to inline reintroduced the fused instruction.
+
+With `__FAST_MATH__` set, the header requires `COGITAR_FAST_F32_OUT_OF_LINE`
+to opt out of inline arithmetic. Define it consistently for the consumer
+build and link Cogitar built with its normal flags. The ordinary and simulation
+paths are unchanged. See [fast f64](fast-f64.md) for the double-precision API.
+
+`ctest -R cogitar_fast_f32_consumer -V` compares 8,192 inputs per function
+against the forced-scalar spans with `-ffp-contract=fast` and `on`
+([`/fp:contract`][msvc-fp] on native MSVC). These test targets take only the library's
+link dependencies ([CMake CMP0131][cmake-link-only]), not its FP flags.
+Compiler and CMake references checked 2026-12-12.
+
+[gcc-barrier]: https://gcc.gnu.org/onlinedocs/gcc/Other-Builtins.html#index-_005f_005fbuiltin_005fassoc_005fbarrier
+[clang-fp]: https://clang.llvm.org/docs/LanguageExtensions.html#extensions-to-specify-floating-point-flags
+[cmake-link-only]: https://cmake.org/cmake/help/latest/policy/CMP0131.html
+[msvc-fp]: https://learn.microsoft.com/en-us/cpp/build/reference/fp-specify-floating-point-behavior#fpcontract
+
+The timings below are from the original inline prototype, before the
+consumer-flag fix. They are not timings for the current Clang fallback.
+
+On M2 Max with Apple Clang 21.0.0, macOS `sample` (4 s, 1 ms interval;
+`sample -help`, checked 2026-12-12) found the following leaf samples before:
+sin 2,664 kernel / 281 wrapper / 127 caller, cos 2,703 / 235 / 138, and
+pow 2,935 / 89 / 51. After inlining, all reported leaf samples were in
+the callers (sin 3,062, cos 3,080, pow 3,082). Disassembly confirmed two
+calls per in-domain value before and none after. The wrapper was not the
+majority of CPU time.
+
+Same-input Release throughput, median of seven paired runs, ns/element:
+
+| Profile case | Before | After |
+|---|---:|---:|
+| Scalar sin | 3.755 | 2.958 |
+| Scalar cos | 4.001 | 3.443 |
+| Scalar tan | 4.533 | 4.060 |
+| Scalar pow | 9.018 | 7.889 |
+| NEON span pow | 1.534 | 1.552 |
+
+The paired pow inputs keep the old domain for comparability. On the expanded
+domain, `pow wide` measured 7.900 ns fast vs 14.560 ns ordinary on scalar,
+and 1.548 vs 6.273 ns/element on NEON spans. These are throughput figures
+for this harness, not the comparison library's timings.
+
+The old pow domain was `0.5f <= x <= 2.0f` and `|y| <= 2`. On 4,194,304
+seeded pairs with word-uniform bases in `[2^-8, 2^8]` and `|y| <= 2`, the
+existing composition missed by 17 ULP. Replacing only exp with a double
+exp rounded to f32 still missed by 17 ULP; the exp core alone was within
+1 ULP of that reconstruction at the same rounded argument. Even replacing
+the log/product with the double result rounded to f32 before exp missed
+by 8 ULP. The limiting error is upstream of reconstruction: reducing log
+and the product to f32 loses too much absolute precision as `|y log(x)|`
+grows. The smaller expansion uses `0.4f <= x <= 2.5f` and `|y| <= 2` with
+the same polynomial and a 4-ULP empirical ceiling against ordinary pow.
+Across all 733,583,796 pairs on each Mac tier, the maximum stayed at 3 ULP
+on scalar and NEON; the first argmax was `(0x1.e9b3c6p-2, -0x1.ep+0)` on
+both. Both sweeps exited 0 (scalar 189.545 s, NEON 99.787 s), with all other
+maxima and first argmaxes unchanged and no scalar/span bit mismatches.

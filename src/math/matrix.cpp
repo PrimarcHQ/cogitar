@@ -1,0 +1,553 @@
+#include "cogitar/base/assert.hpp"
+#include "cogitar/base/config.hpp"
+#include "cogitar/base/types.hpp"
+#include "cogitar/math/mat3x4.hpp"
+#include "cogitar/math/mat4x4.hpp"
+#include "cogitar/math/mat4x4d.hpp"
+#include "cogitar/math/quat.hpp"
+#include "cogitar/math/vec.hpp"
+#include "inverse_oracle.hpp"
+
+#include <cmath>
+
+#include <array>
+#include <bit>
+#include <type_traits>
+
+#if defined(HX_USE_NEON)
+#include <arm_neon.h>
+#elif defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
+#include <emmintrin.h>
+#endif
+
+namespace hx::math {
+
+namespace {
+
+template <class F>
+struct Minors {
+    std::array<F, 6> s;
+    std::array<F, 6> c;
+};
+
+template <class F>
+using Rows = std::array<std::array<F, 4>, 4>;
+
+template <class M>
+auto load_rows(const M& m) noexcept {
+    Rows<decltype(element(m, 0, 0))> rows{};
+    for (u32 row = 0; row < 4; ++row) {
+        for (u32 column = 0; column < 4; ++column) {
+            rows[row][column] = element(m, row, column);
+        }
+    }
+    return rows;
+}
+
+template <class F>
+Minors<F> compute_minors(const Rows<F>& e) noexcept {
+    Minors<F> k{};
+    k.s[0] = e[0][0] * e[1][1] - e[1][0] * e[0][1];
+    k.s[1] = e[0][0] * e[1][2] - e[1][0] * e[0][2];
+    k.s[2] = e[0][0] * e[1][3] - e[1][0] * e[0][3];
+    k.s[3] = e[0][1] * e[1][2] - e[1][1] * e[0][2];
+    k.s[4] = e[0][1] * e[1][3] - e[1][1] * e[0][3];
+    k.s[5] = e[0][2] * e[1][3] - e[1][2] * e[0][3];
+    k.c[0] = e[2][0] * e[3][1] - e[3][0] * e[2][1];
+    k.c[1] = e[2][0] * e[3][2] - e[3][0] * e[2][2];
+    k.c[2] = e[2][0] * e[3][3] - e[3][0] * e[2][3];
+    k.c[3] = e[2][1] * e[3][2] - e[3][1] * e[2][2];
+    k.c[4] = e[2][1] * e[3][3] - e[3][1] * e[2][3];
+    k.c[5] = e[2][2] * e[3][3] - e[3][2] * e[2][3];
+    return k;
+}
+
+template <class F>
+F determinant_from_minors(const Minors<F>& k) noexcept {
+    return k.s[0] * k.c[5] - k.s[1] * k.c[4] + k.s[2] * k.c[3] + k.s[3] * k.c[2] - k.s[4] * k.c[1] +
+           k.s[5] * k.c[0];
+}
+
+// Each step of inverse_with is a lane-wise IEEE operation or a pure lane move, so the scalar
+// oracle, SSE2 and NEON round identically and the inverse replays across machines.
+template <class V>
+V mul(const V& a, const V& b) noexcept {
+    return a * b;
+}
+
+template <class V>
+V add(const V& a, const V& b) noexcept {
+    return a + b;
+}
+
+template <class V>
+V sub(const V& a, const V& b) noexcept {
+    return a - b;
+}
+
+template <class V>
+V low_halves(const V& a, const V& b) noexcept {
+    return {.x = a.x, .y = a.y, .z = b.x, .w = b.y};
+}
+
+template <class V>
+V high_halves(const V& a, const V& b) noexcept {
+    return {.x = a.z, .y = a.w, .z = b.z, .w = b.w};
+}
+
+template <class V>
+V even_lanes(const V& a, const V& b) noexcept {
+    return {.x = a.x, .y = a.z, .z = b.x, .w = b.z};
+}
+
+template <class V>
+V odd_lanes(const V& a, const V& b) noexcept {
+    return {.x = a.y, .y = a.w, .z = b.y, .w = b.w};
+}
+
+template <class V>
+V swap_neighbours(const V& a) noexcept {
+    return {.x = a.y, .y = a.x, .z = a.w, .w = a.z};
+}
+
+template <class V>
+V swap_halves(const V& a) noexcept {
+    return {.x = a.z, .y = a.w, .z = a.x, .w = a.y};
+}
+
+#if defined(HX_USE_NEON)
+using NativeLanes = float32x4_t;
+
+HX_FORCE_INLINE NativeLanes mul(NativeLanes a, NativeLanes b) noexcept {
+    return vmulq_f32(a, b);
+}
+
+HX_FORCE_INLINE NativeLanes add(NativeLanes a, NativeLanes b) noexcept {
+    return vaddq_f32(a, b);
+}
+
+HX_FORCE_INLINE NativeLanes sub(NativeLanes a, NativeLanes b) noexcept {
+    return vsubq_f32(a, b);
+}
+
+HX_FORCE_INLINE NativeLanes low_halves(NativeLanes a, NativeLanes b) noexcept {
+    return vcombine_f32(vget_low_f32(a), vget_low_f32(b));
+}
+
+HX_FORCE_INLINE NativeLanes high_halves(NativeLanes a, NativeLanes b) noexcept {
+    return vcombine_f32(vget_high_f32(a), vget_high_f32(b));
+}
+
+HX_FORCE_INLINE NativeLanes even_lanes(NativeLanes a, NativeLanes b) noexcept {
+    return vuzp1q_f32(a, b);
+}
+
+HX_FORCE_INLINE NativeLanes odd_lanes(NativeLanes a, NativeLanes b) noexcept {
+    return vuzp2q_f32(a, b);
+}
+
+HX_FORCE_INLINE NativeLanes swap_neighbours(NativeLanes a) noexcept {
+    return vrev64q_f32(a);
+}
+
+HX_FORCE_INLINE NativeLanes swap_halves(NativeLanes a) noexcept {
+    return vextq_f32(a, a, 2);
+}
+
+// Keep the cofactor kernel's two halves in whole registers rather than letting
+// SLP form pairs across the column boundaries.
+struct NativeDoubleLanes {
+    float64x2_t low;
+    float64x2_t high;
+};
+
+HX_FORCE_INLINE NativeDoubleLanes mul(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {vmulq_f64(a.low, b.low), vmulq_f64(a.high, b.high)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes add(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {vaddq_f64(a.low, b.low), vaddq_f64(a.high, b.high)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes sub(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {vsubq_f64(a.low, b.low), vsubq_f64(a.high, b.high)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes low_halves(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {a.low, b.low};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes high_halves(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {a.high, b.high};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes even_lanes(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {vzip1q_f64(a.low, a.high), vzip1q_f64(b.low, b.high)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes odd_lanes(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {vzip2q_f64(a.low, a.high), vzip2q_f64(b.low, b.high)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes swap_neighbours(NativeDoubleLanes a) noexcept {
+    return {vextq_f64(a.low, a.low, 1), vextq_f64(a.high, a.high, 1)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes swap_halves(NativeDoubleLanes a) noexcept {
+    return {a.high, a.low};
+}
+#elif defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
+using NativeLanes = __m128;
+
+HX_FORCE_INLINE NativeLanes mul(NativeLanes a, NativeLanes b) noexcept {
+    return _mm_mul_ps(a, b);
+}
+
+HX_FORCE_INLINE NativeLanes add(NativeLanes a, NativeLanes b) noexcept {
+    return _mm_add_ps(a, b);
+}
+
+HX_FORCE_INLINE NativeLanes sub(NativeLanes a, NativeLanes b) noexcept {
+    return _mm_sub_ps(a, b);
+}
+
+HX_FORCE_INLINE NativeLanes low_halves(NativeLanes a, NativeLanes b) noexcept {
+    return _mm_movelh_ps(a, b);
+}
+
+HX_FORCE_INLINE NativeLanes high_halves(NativeLanes a, NativeLanes b) noexcept {
+    return _mm_movehl_ps(b, a);
+}
+
+HX_FORCE_INLINE NativeLanes even_lanes(NativeLanes a, NativeLanes b) noexcept {
+    return _mm_shuffle_ps(a, b, _MM_SHUFFLE(2, 0, 2, 0));
+}
+
+HX_FORCE_INLINE NativeLanes odd_lanes(NativeLanes a, NativeLanes b) noexcept {
+    return _mm_shuffle_ps(a, b, _MM_SHUFFLE(3, 1, 3, 1));
+}
+
+HX_FORCE_INLINE NativeLanes swap_neighbours(NativeLanes a) noexcept {
+    return _mm_shuffle_ps(a, a, _MM_SHUFFLE(2, 3, 0, 1));
+}
+
+HX_FORCE_INLINE NativeLanes swap_halves(NativeLanes a) noexcept {
+    return _mm_shuffle_ps(a, a, _MM_SHUFFLE(1, 0, 3, 2));
+}
+
+// The library builds without auto-vectorisation, so without explicit pairs the f64 cofactor
+// kernel runs one lane at a time.
+struct NativeDoubleLanes {
+    __m128d low;
+    __m128d high;
+};
+
+HX_FORCE_INLINE NativeDoubleLanes mul(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {_mm_mul_pd(a.low, b.low), _mm_mul_pd(a.high, b.high)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes add(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {_mm_add_pd(a.low, b.low), _mm_add_pd(a.high, b.high)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes sub(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {_mm_sub_pd(a.low, b.low), _mm_sub_pd(a.high, b.high)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes low_halves(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {a.low, b.low};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes high_halves(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {a.high, b.high};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes even_lanes(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {_mm_unpacklo_pd(a.low, a.high), _mm_unpacklo_pd(b.low, b.high)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes odd_lanes(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {_mm_unpackhi_pd(a.low, a.high), _mm_unpackhi_pd(b.low, b.high)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes swap_neighbours(NativeDoubleLanes a) noexcept {
+    return {_mm_shuffle_pd(a.low, a.low, 1), _mm_shuffle_pd(a.high, a.high, 1)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes swap_halves(NativeDoubleLanes a) noexcept {
+    return {a.high, a.low};
+}
+#else
+using NativeLanes = Vec4;
+#endif
+
+template <class V>
+struct Cofactors {
+    V row0;
+    std::array<V, 4> minors;
+};
+
+// The cofactor order is Intel's SSE inverse (document 245043-001) as Jolt adapts it in
+// Mat44::Inversed (Jolt/Math/Mat44.inl:664-818@cf16769bb0ed, MIT); no step fuses.
+template <class V>
+HX_FORCE_INLINE Cofactors<V> cofactors_of(V c0, V c1, V c2, V c3) noexcept {
+    V tmp = low_halves(c0, c1);
+    V row1 = low_halves(c2, c3);
+    const V row0 = even_lanes(tmp, row1);
+    row1 = odd_lanes(row1, tmp);
+    tmp = high_halves(c0, c1);
+    V row3 = high_halves(c2, c3);
+    V row2 = even_lanes(tmp, row3);
+    row3 = odd_lanes(row3, tmp);
+
+    tmp = swap_neighbours(mul(row2, row3));
+    V minor0 = mul(row1, tmp);
+    V minor1 = mul(row0, tmp);
+    tmp = swap_halves(tmp);
+    minor0 = sub(mul(row1, tmp), minor0);
+    minor1 = swap_halves(sub(mul(row0, tmp), minor1));
+
+    tmp = swap_neighbours(mul(row1, row2));
+    minor0 = add(mul(row3, tmp), minor0);
+    V minor3 = mul(row0, tmp);
+    tmp = swap_halves(tmp);
+    minor0 = sub(minor0, mul(row3, tmp));
+    minor3 = swap_halves(sub(mul(row0, tmp), minor3));
+
+    tmp = swap_neighbours(mul(swap_halves(row1), row3));
+    row2 = swap_halves(row2);
+    minor0 = add(mul(row2, tmp), minor0);
+    V minor2 = mul(row0, tmp);
+    tmp = swap_halves(tmp);
+    minor0 = sub(minor0, mul(row2, tmp));
+    minor2 = swap_halves(sub(mul(row0, tmp), minor2));
+
+    tmp = swap_neighbours(mul(row0, row1));
+    minor2 = add(mul(row3, tmp), minor2);
+    minor3 = sub(mul(row2, tmp), minor3);
+    tmp = swap_halves(tmp);
+    minor2 = sub(mul(row3, tmp), minor2);
+    minor3 = sub(minor3, mul(row2, tmp));
+
+    tmp = swap_neighbours(mul(row0, row3));
+    minor1 = sub(minor1, mul(row2, tmp));
+    minor2 = add(mul(row1, tmp), minor2);
+    tmp = swap_halves(tmp);
+    minor1 = add(mul(row2, tmp), minor1);
+    minor2 = sub(minor2, mul(row1, tmp));
+
+    tmp = swap_neighbours(mul(row0, row2));
+    minor1 = add(mul(row3, tmp), minor1);
+    minor3 = sub(minor3, mul(row1, tmp));
+    tmp = swap_halves(tmp);
+    minor1 = sub(minor1, mul(row3, tmp));
+    minor3 = add(mul(row1, tmp), minor3);
+    return {.row0 = row0, .minors = {minor0, minor1, minor2, minor3}};
+}
+
+template <class V, class M>
+HX_FORCE_INLINE M inverse_with(const M& m) noexcept {
+    using Vec = std::remove_cvref_t<decltype(m.columns[0])>;
+    using F = decltype(Vec::x);
+    const Cofactors<V> k =
+        cofactors_of(std::bit_cast<V>(m.columns[0]), std::bit_cast<V>(m.columns[1]),
+                     std::bit_cast<V>(m.columns[2]), std::bit_cast<V>(m.columns[3]));
+    const Vec terms = std::bit_cast<Vec>(mul(k.row0, k.minors[0]));
+    const F det = (terms.x + terms.y) + (terms.z + terms.w);
+    // The cofactor order rounds differently from determinant(m), so a singular matrix whose
+    // determinant cancels to zero there can leave det non-zero here. Checking determinant(m)
+    // rejects exactly the matrices it calls singular, and its scalar chain runs beside the SIMD
+    // one. Every input feeds it through products and sums, which keep Inf and NaN, so a finite
+    // value also proves the input finite.
+    const F checked_det = determinant(m);
+    HX_ASSERT(std::isfinite(checked_det));
+    HX_ASSERT(checked_det != F{0});
+    const F reciprocal = F{1} / det;
+    const V scale = std::bit_cast<V>(Vec{.x = reciprocal, .y = reciprocal, .z = reciprocal,
+                                         .w = reciprocal});
+    std::array<V, 4> columns{};
+    for (usize index = 0; index < columns.size(); ++index) {
+        columns[index] = mul(k.minors[index], scale);
+    }
+    // x - x is zero only when x is finite, so one sum checks all sixteen results.
+    HX_ASSERT(is_finite(std::bit_cast<Vec>(
+        add(add(sub(columns[0], columns[0]), sub(columns[1], columns[1])),
+            add(sub(columns[2], columns[2]), sub(columns[3], columns[3]))))));
+    return std::bit_cast<M>(columns);
+}
+
+}
+
+Mat3x4 mat3x4_from_rotation(Quat q) noexcept {
+    HX_ASSERT(is_finite(q));
+    HX_ASSERT(detail::abs_f32(dot(q, q) - 1.0f) <= unit_quat_tolerance);
+    const f32 xx = q.x * q.x, yy = q.y * q.y, zz = q.z * q.z;
+    const f32 xy = q.x * q.y, xz = q.x * q.z, yz = q.y * q.z;
+    const f32 xw = q.x * q.w, yw = q.y * q.w, zw = q.z * q.w;
+    return Mat3x4{{{.x = 1.0f - 2.0f * (yy + zz), .y = 2.0f * (xy + zw), .z = 2.0f * (xz - yw)},
+                   {.x = 2.0f * (xy - zw), .y = 1.0f - 2.0f * (xx + zz), .z = 2.0f * (yz + xw)},
+                   {.x = 2.0f * (xz + yw), .y = 2.0f * (yz - xw), .z = 1.0f - 2.0f * (xx + yy)},
+                   {.x = 0.0f, .y = 0.0f, .z = 0.0f}}};
+}
+
+Mat3x4 mat3x4_from_trs(Vec3 translation_m, Quat unit_rotation, Vec3 scale) noexcept {
+    HX_ASSERT(is_finite(translation_m));
+    HX_ASSERT(is_finite(scale));
+    const Mat3x4 rotation = mat3x4_from_rotation(unit_rotation);
+    return Mat3x4{{rotation.columns[0] * scale.x, rotation.columns[1] * scale.y,
+                   rotation.columns[2] * scale.z, translation_m}};
+}
+
+// Largest-diagonal extraction follows GLM 1.0.1 gtc/quaternion.inl quat_cast.
+Quat quat_from_mat3x4(const Mat3x4& rotation_affine) noexcept {
+    const Vec3& c0 = rotation_affine.columns[0];
+    const Vec3& c1 = rotation_affine.columns[1];
+    const Vec3& c2 = rotation_affine.columns[2];
+    HX_ASSERT(is_finite(c0) && is_finite(c1) && is_finite(c2) && is_finite(rotation_affine.columns[3]));
+    HX_ASSERT(detail::abs_f32(length(c0) - 1.0f) <= mat3x4_from_rotation_column_slop);
+    HX_ASSERT(detail::abs_f32(length(c1) - 1.0f) <= mat3x4_from_rotation_column_slop);
+    HX_ASSERT(detail::abs_f32(length(c2) - 1.0f) <= mat3x4_from_rotation_column_slop);
+    HX_ASSERT(detail::abs_f32(dot(c0, c1)) <= unit_axis_tolerance);
+    HX_ASSERT(detail::abs_f32(dot(c0, c2)) <= unit_axis_tolerance);
+    HX_ASSERT(detail::abs_f32(dot(c1, c2)) <= unit_axis_tolerance);
+    HX_ASSERT(detail::abs_f32(dot(c0, cross(c1, c2)) - 1.0f) <= mat3x4_from_rotation_column_slop);
+    const f32 m00 = c0.x;
+    const f32 m01 = c1.x;
+    const f32 m02 = c2.x;
+    const f32 m10 = c0.y;
+    const f32 m11 = c1.y;
+    const f32 m12 = c2.y;
+    const f32 m20 = c0.z;
+    const f32 m21 = c1.z;
+    const f32 m22 = c2.z;
+    const f32 four_x = m00 - m11 - m22;
+    const f32 four_y = m11 - m00 - m22;
+    const f32 four_z = m22 - m00 - m11;
+    const f32 four_w = m00 + m11 + m22;
+    u32 biggest = 0;
+    f32 four_biggest = four_w;
+    if (four_x > four_biggest) {
+        four_biggest = four_x;
+        biggest = 1;
+    }
+    if (four_y > four_biggest) {
+        four_biggest = four_y;
+        biggest = 2;
+    }
+    if (four_z > four_biggest) {
+        four_biggest = four_z;
+        biggest = 3;
+    }
+    const f32 biggest_val = std::sqrt(four_biggest + 1.0f) * 0.5f;
+    HX_ASSERT(std::isfinite(biggest_val));
+    HX_ASSERT(biggest_val > 0.0f);
+    const f32 mult = 0.25f / biggest_val;
+    Quat q{};
+    switch (biggest) {
+    case 0:
+        q = Quat{.x = (m21 - m12) * mult,
+                 .y = (m02 - m20) * mult,
+                 .z = (m10 - m01) * mult,
+                 .w = biggest_val};
+        break;
+    case 1:
+        q = Quat{.x = biggest_val,
+                 .y = (m01 + m10) * mult,
+                 .z = (m02 + m20) * mult,
+                 .w = (m21 - m12) * mult};
+        break;
+    case 2:
+        q = Quat{.x = (m01 + m10) * mult,
+                 .y = biggest_val,
+                 .z = (m12 + m21) * mult,
+                 .w = (m02 - m20) * mult};
+        break;
+    default:
+        q = Quat{.x = (m02 + m20) * mult,
+                 .y = (m12 + m21) * mult,
+                 .z = biggest_val,
+                 .w = (m10 - m01) * mult};
+        break;
+    }
+    return normalize(q);
+}
+
+Mat3x4 inverse(const Mat3x4& m) noexcept {
+    const f32 det = determinant(m);
+    HX_ASSERT(std::isfinite(det));
+    HX_ASSERT(det != 0.0f);
+    const f32 reciprocal = 1.0f / det;
+    const Vec3 r0 = cross(m.columns[1], m.columns[2]) * reciprocal;
+    const Vec3 r1 = cross(m.columns[2], m.columns[0]) * reciprocal;
+    const Vec3 r2 = cross(m.columns[0], m.columns[1]) * reciprocal;
+    const Vec3 c0{.x = r0.x, .y = r1.x, .z = r2.x};
+    const Vec3 c1{.x = r0.y, .y = r1.y, .z = r2.y};
+    const Vec3 c2{.x = r0.z, .y = r1.z, .z = r2.z};
+    const Vec3 t = m.columns[3];
+    const Vec3 translation = -(c0 * t.x + c1 * t.y + c2 * t.z);
+    // Every basis element is multiplied into the translation, and Inf times zero is NaN, so a
+    // finite translation proves all twelve results finite.
+    HX_ASSERT(is_finite(translation));
+    return Mat3x4{{c0, c1, c2, translation}};
+}
+
+f32 determinant(const Mat4x4& m) noexcept {
+    return determinant_from_minors(compute_minors(load_rows(m)));
+}
+
+Mat4x4 inverse(const Mat4x4& m) noexcept {
+    return inverse_with<NativeLanes>(m);
+}
+
+f64 determinant(const Mat4x4d& m) noexcept {
+    return determinant_from_minors(compute_minors(load_rows(m)));
+}
+
+Mat4x4d inverse(const Mat4x4d& m) noexcept {
+#if defined(HX_USE_NEON) || (defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR))
+    return inverse_with<NativeDoubleLanes>(m);
+#else
+    return inverse_with<Vec4d>(m);
+#endif
+}
+
+namespace detail {
+
+Mat4x4 inverse_scalar(const Mat4x4& m) noexcept {
+    return inverse_with<Vec4>(m);
+}
+
+Mat4x4d inverse_scalar(const Mat4x4d& m) noexcept {
+    return inverse_with<Vec4d>(m);
+}
+
+// Written out here rather than through the header's inline scalar product, whose out-of-line copy
+// the linker may take from a caller built with contraction.
+Vec4 matrix_times_vec4_unfused(const Mat4x4& m, Vec4 v) noexcept {
+#if defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
+    return matrix_multiply_x86_column(
+        std::bit_cast<__m128>(m.columns[0]), std::bit_cast<__m128>(m.columns[1]),
+        std::bit_cast<__m128>(m.columns[2]), std::bit_cast<__m128>(m.columns[3]), v);
+#elif defined(HX_USE_NEON)
+    return matrix_multiply_neon_column(
+        std::bit_cast<float32x4_t>(m.columns[0]), std::bit_cast<float32x4_t>(m.columns[1]),
+        std::bit_cast<float32x4_t>(m.columns[2]), std::bit_cast<float32x4_t>(m.columns[3]), v);
+#else
+    const Vec4* c = m.columns;
+    return {.x = ((c[0].x * v.x + c[1].x * v.y) + c[2].x * v.z) + c[3].x * v.w,
+            .y = ((c[0].y * v.x + c[1].y * v.y) + c[2].y * v.z) + c[3].y * v.w,
+            .z = ((c[0].z * v.x + c[1].z * v.y) + c[2].z * v.z) + c[3].z * v.w,
+            .w = ((c[0].w * v.x + c[1].w * v.y) + c[2].w * v.z) + c[3].w * v.w};
+#endif
+}
+
+Mat4x4 matrix_multiply_unfused(const Mat4x4& a, const Mat4x4& b) noexcept {
+    return Mat4x4{{matrix_times_vec4_unfused(a, b.columns[0]),
+                   matrix_times_vec4_unfused(a, b.columns[1]),
+                   matrix_times_vec4_unfused(a, b.columns[2]),
+                   matrix_times_vec4_unfused(a, b.columns[3])}};
+}
+
+}
+
+}

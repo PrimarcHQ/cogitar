@@ -1,0 +1,205 @@
+#pragma once
+
+#include "cogitar/base/assert.hpp"
+#include "cogitar/base/types.hpp"
+
+#include <cmath>
+#include <type_traits>
+
+namespace hx::math {
+
+struct Vec2 {
+    f32 x, y;
+    friend constexpr bool operator==(Vec2, Vec2) noexcept = default;
+};
+
+struct Vec3 {
+    f32 x, y, z;
+    friend constexpr bool operator==(Vec3, Vec3) noexcept = default;
+};
+
+struct Vec4 {
+    f32 x, y, z, w;
+    friend constexpr bool operator==(Vec4, Vec4) noexcept = default;
+};
+
+static_assert(sizeof(Vec2) == 8 && sizeof(Vec3) == 12 && sizeof(Vec4) == 16);
+
+template <class V>
+concept FloatVector = std::is_same_v<V, Vec2> || std::is_same_v<V, Vec3> || std::is_same_v<V, Vec4>;
+
+namespace detail {
+
+template <FloatVector V, class F>
+constexpr V map1(V a, F f) noexcept {
+    if constexpr (std::is_same_v<V, Vec2>) {
+        return V{f(a.x), f(a.y)};
+    } else if constexpr (std::is_same_v<V, Vec3>) {
+        return V{f(a.x), f(a.y), f(a.z)};
+    } else {
+        return V{f(a.x), f(a.y), f(a.z), f(a.w)};
+    }
+}
+
+template <FloatVector V, class F>
+constexpr V map2(V a, V b, F f) noexcept {
+    if constexpr (std::is_same_v<V, Vec2>) {
+        return V{f(a.x, b.x), f(a.y, b.y)};
+    } else if constexpr (std::is_same_v<V, Vec3>) {
+        return V{f(a.x, b.x), f(a.y, b.y), f(a.z, b.z)};
+    } else {
+        return V{f(a.x, b.x), f(a.y, b.y), f(a.z, b.z), f(a.w, b.w)};
+    }
+}
+
+template <FloatVector V, class F>
+constexpr bool all_of_lanes(V a, V b, F f) noexcept {
+    if constexpr (std::is_same_v<V, Vec2>) {
+        return f(a.x, b.x) && f(a.y, b.y);
+    } else if constexpr (std::is_same_v<V, Vec3>) {
+        return f(a.x, b.x) && f(a.y, b.y) && f(a.z, b.z);
+    } else {
+        return f(a.x, b.x) && f(a.y, b.y) && f(a.z, b.z) && f(a.w, b.w);
+    }
+}
+
+constexpr u32 f32_sign_clear_mask = 0x7FFFFFFFu;
+
+// Match the SIMD sign mask for negative zero and NaNs.
+constexpr f32 abs_f32(f32 v) noexcept {
+    return HX_BIT_CAST(f32, HX_BIT_CAST(u32, v) & f32_sign_clear_mask);
+}
+
+}
+
+template <FloatVector V>
+[[nodiscard]] constexpr V operator+(V a, V b) noexcept {
+    return detail::map2(a, b, [](f32 l, f32 r) { return l + r; });
+}
+
+template <FloatVector V>
+[[nodiscard]] constexpr V operator-(V a, V b) noexcept {
+    return detail::map2(a, b, [](f32 l, f32 r) { return l - r; });
+}
+
+template <FloatVector V>
+[[nodiscard]] constexpr V operator-(V a) noexcept {
+    return detail::map1(a, [](f32 l) { return -l; });
+}
+
+template <FloatVector V>
+[[nodiscard]] constexpr V operator*(V a, V b) noexcept {
+    return detail::map2(a, b, [](f32 l, f32 r) { return l * r; });
+}
+
+template <FloatVector V>
+[[nodiscard]] constexpr V operator/(V a, V b) noexcept {
+    return detail::map2(a, b, [](f32 l, f32 r) { return l / r; });
+}
+
+template <FloatVector V>
+[[nodiscard]] constexpr V operator*(V a, f32 s) noexcept {
+    return detail::map1(a, [s](f32 l) { return l * s; });
+}
+
+template <FloatVector V>
+[[nodiscard]] constexpr V operator*(f32 s, V a) noexcept {
+    return detail::map1(a, [s](f32 l) { return s * l; });
+}
+
+template <FloatVector V>
+[[nodiscard]] constexpr V operator/(V a, f32 s) noexcept {
+    return detail::map1(a, [s](f32 l) { return l / s; });
+}
+
+template <FloatVector V>
+constexpr V& operator+=(V& a, V b) noexcept {
+    a = a + b;
+    return a;
+}
+
+template <FloatVector V>
+constexpr V& operator-=(V& a, V b) noexcept {
+    a = a - b;
+    return a;
+}
+
+template <FloatVector V>
+constexpr V& operator*=(V& a, f32 s) noexcept {
+    a = a * s;
+    return a;
+}
+
+template <FloatVector V>
+[[nodiscard]] constexpr f32 dot(V a, V b) noexcept {
+    if constexpr (std::is_same_v<V, Vec2>) {
+        return a.x * b.x + a.y * b.y;
+    } else if constexpr (std::is_same_v<V, Vec3>) {
+        return a.x * b.x + a.y * b.y + a.z * b.z;
+    } else {
+        return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+    }
+}
+
+template <FloatVector V>
+[[nodiscard]] constexpr f32 length_squared(V a) noexcept {
+    return dot(a, a);
+}
+
+template <FloatVector V>
+[[nodiscard]] inline f32 length(V a) noexcept {
+    return std::sqrt(length_squared(a));
+}
+
+template <FloatVector V>
+[[nodiscard]] inline V normalize(V a) noexcept {
+    const f32 length_value = length(a);
+    HX_ASSERT(std::isfinite(length_value));
+    HX_ASSERT(length_value > 0.0f);
+    return a / length_value;
+}
+
+template <FloatVector V>
+[[nodiscard]] constexpr V min(V a, V b) noexcept {
+    return detail::map2(a, b, [](f32 l, f32 r) { return r < l ? r : l; });
+}
+
+template <FloatVector V>
+[[nodiscard]] constexpr V max(V a, V b) noexcept {
+    return detail::map2(a, b, [](f32 l, f32 r) { return l < r ? r : l; });
+}
+
+template <FloatVector V>
+[[nodiscard]] constexpr V abs(V a) noexcept {
+    return detail::map1(a, detail::abs_f32);
+}
+
+template <FloatVector V>
+[[nodiscard]] constexpr V lerp(V a, V b, f32 t) noexcept {
+    return a + (b - a) * t;
+}
+
+template <FloatVector V>
+[[nodiscard]] inline bool is_finite(V a) noexcept {
+    return detail::all_of_lanes(a, a, [](f32 l, f32) { return std::isfinite(l); });
+}
+
+template <FloatVector V>
+[[nodiscard]] constexpr bool nearly_equal(V a, V b, f32 tolerance) noexcept {
+    return detail::all_of_lanes(
+        a, b, [tolerance](f32 l, f32 r) { return detail::abs_f32(l - r) <= tolerance; });
+}
+
+[[nodiscard]] constexpr Vec3 cross(Vec3 a, Vec3 b) noexcept {
+    return Vec3{.x = a.y * b.z - a.z * b.y, .y = a.z * b.x - a.x * b.z, .z = a.x * b.y - a.y * b.x};
+}
+
+[[nodiscard]] constexpr Vec4 extend(Vec3 v, f32 w) noexcept {
+    return Vec4{.x = v.x, .y = v.y, .z = v.z, .w = w};
+}
+
+[[nodiscard]] constexpr Vec3 truncate(Vec4 v) noexcept {
+    return Vec3{.x = v.x, .y = v.y, .z = v.z};
+}
+
+}

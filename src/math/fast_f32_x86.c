@@ -1,0 +1,98 @@
+#include <immintrin.h>
+#include <stdint.h>
+#include <string.h>
+
+// Each definition is emitted only into its matching per-ISA object.
+#if HX_TARGET_LEVEL == 2
+#define HX_FAST_WIDTH 4
+#define HX_FAST_PREFIX cogitar_fast_v2_
+#define HX_X86(name) _mm_##name
+typedef __m128 ff;
+typedef __m128i fu;
+typedef __m128 fm;
+#elif HX_TARGET_LEVEL == 3
+#define HX_FAST_WIDTH 8
+#define HX_FAST_PREFIX cogitar_fast_v3_
+#define HX_X86(name) _mm256_##name
+typedef __m256 ff;
+typedef __m256i fu;
+typedef __m256 fm;
+#elif HX_TARGET_LEVEL == 4
+#define HX_FAST_WIDTH 16
+#define HX_FAST_PREFIX cogitar_fast_v4_
+#define HX_X86(name) _mm512_##name
+typedef __m512 ff;
+typedef __m512i fu;
+typedef __mmask16 fm;
+#else
+#error "Unexpected fast f32 x86 target level."
+#endif
+
+#if HX_TARGET_LEVEL == 2
+static inline fu f_bits(ff x) { return _mm_castps_si128(x); }
+static inline ff f_from_bits(fu x) { return _mm_castsi128_ps(x); }
+static inline fm f_le(ff a, ff b) { return _mm_cmple_ps(a, b); }
+#elif HX_TARGET_LEVEL == 3
+static inline fu f_bits(ff x) { return _mm256_castps_si256(x); }
+static inline ff f_from_bits(fu x) { return _mm256_castsi256_ps(x); }
+static inline fm f_le(ff a, ff b) { return _mm256_cmp_ps(a, b, _CMP_LE_OQ); }
+#else
+static inline fu f_bits(ff x) { return _mm512_castps_si512(x); }
+static inline ff f_from_bits(fu x) { return _mm512_castsi512_ps(x); }
+static inline fm f_le(ff a, ff b) { return _mm512_cmp_ps_mask(a, b, _CMP_LE_OQ); }
+#endif
+
+#if HX_TARGET_LEVEL == 4
+static inline fm m_and(fm a, fm b) { return (fm)(a & b); }
+static inline int m_all(fm m) { return m == 0xffffu; }
+static inline fm u_eq(fu a, fu b) { return _mm512_cmpeq_epi32_mask(a, b); }
+static inline ff f_select(fm m, ff yes, ff no) { return _mm512_mask_blend_ps(m, no, yes); }
+static inline fu u_and(fu a, fu b) { return _mm512_and_si512(a, b); }
+static inline fu u_xor(fu a, fu b) { return _mm512_xor_si512(a, b); }
+static inline ff f_round(ff x) {
+    return _mm512_roundscale_ps(x, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
+}
+#else
+static inline fm m_and(fm a, fm b) { return HX_X86(and_ps)(a, b); }
+static inline int m_all(fm m) { return HX_X86(movemask_ps)(m) == (1 << HX_FAST_WIDTH) - 1; }
+static inline fm u_eq(fu a, fu b) { return f_from_bits(HX_X86(cmpeq_epi32)(a, b)); }
+static inline ff f_select(fm m, ff yes, ff no) { return HX_X86(blendv_ps)(no, yes, m); }
+static inline fu u_and(fu a, fu b) {
+    return f_bits(HX_X86(and_ps)(f_from_bits(a), f_from_bits(b)));
+}
+static inline fu u_xor(fu a, fu b) {
+    return f_bits(HX_X86(xor_ps)(f_from_bits(a), f_from_bits(b)));
+}
+static inline ff f_round(ff x) {
+    return HX_X86(round_ps)(x, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
+}
+#endif
+
+static inline ff f_splat(float x) { return HX_X86(set1_ps)(x); }
+static inline fu u_splat(uint32_t x) {
+    int32_t bits;
+    memcpy(&bits, &x, sizeof bits);
+    return HX_X86(set1_epi32)(bits);
+}
+static inline ff f_load(const float* p) { return HX_X86(loadu_ps)(p); }
+static inline void f_store(float* p, ff x) { HX_X86(storeu_ps)(p, x); }
+static inline ff f_add(ff a, ff b) { return HX_X86(add_ps)(a, b); }
+static inline ff f_sub(ff a, ff b) { return HX_X86(sub_ps)(a, b); }
+static inline ff f_mul(ff a, ff b) { return HX_X86(mul_ps)(a, b); }
+static inline ff f_div(ff a, ff b) { return HX_X86(div_ps)(a, b); }
+static inline ff f_madd(ff a, ff b, ff c) {
+#if HX_TARGET_LEVEL == 2
+    return f_add(f_mul(a, b), c);
+#else
+    return HX_X86(fmadd_ps)(a, b, c);
+#endif
+}
+static inline ff f_sqrt(ff x) { return HX_X86(sqrt_ps)(x); }
+static inline fu u_add(fu a, fu b) { return HX_X86(add_epi32)(a, b); }
+static inline fu u_sub(fu a, fu b) { return HX_X86(sub_epi32)(a, b); }
+static inline fu u_shl23(fu x) { return HX_X86(slli_epi32)(x, 23); }
+static inline fu u_shr23(fu x) { return HX_X86(srli_epi32)(x, 23); }
+static inline fu u_from_integral(ff x) { return HX_X86(cvttps_epi32)(x); }
+static inline ff f_from_integer(fu x) { return HX_X86(cvtepi32_ps)(x); }
+
+#include "fast_f32_entry.h"

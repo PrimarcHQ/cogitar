@@ -1,0 +1,161 @@
+#pragma once
+
+#include "cogitar/base/cpu.hpp"
+#include "cogitar/base/types.hpp"
+#include "cogitar/math/transcendental.hpp"
+
+#include <cmath>
+#include <span>
+
+#ifndef COGITAR_FAST_F32_OUT_OF_LINE
+#ifdef __FAST_MATH__
+#error "Cogitar fast f32 requires fast-math off; use COGITAR_FAST_F32_OUT_OF_LINE to opt out."
+#endif
+#ifdef __has_builtin
+#if __has_builtin(__builtin_assoc_barrier)
+#define HX_FAST_F32_USE_INLINE
+#endif
+#endif
+#endif
+
+#ifdef HX_FAST_F32_USE_INLINE
+#include "cogitar/math/detail/fast_f32_scalar.h"
+#define HX_FAST_F32_INLINE inline
+#include "cogitar/math/detail/fast_f32_polynomials.inc"
+#undef HX_FAST_F32_INLINE
+#endif
+
+namespace hx::math::fast {
+
+// Never use these functions under Determinism::simulation. No transcendental API takes a
+// Determinism argument. FMA is explicit; contraction is off and scalar and SSE4.2 are unfused.
+// Results may differ across ISAs and between vector lanes and scalar tails or fallbacks.
+// ULP limits assume round-to-nearest and gradual underflow. Exception flags are unspecified.
+//
+// Approximation domains (inclusive): sin/cos/tan |x| <= 32 radians; asin/acos |x| <= 1;
+// atan finite x; atan2 both arguments finite and normal; exp |x| <= 80; log positive normal
+// x; pow 0.4f <= x <= 2.5f and |y| <= 2. Against ordinary Cogitar, the exhaustive Mac
+// scalar and NEON unary maxima both are: sin 2, cos 2, tan 3, asin 2, acos 1, atan 3,
+// exp 1, log 2 ULP. The test ceiling is 4 ULP on every tier.
+// Atan2 and pow both measured 3 ULP on Mac scalar and NEON on fixed domain slices.
+// Their 4-ULP target leaves one step of margin; it is not a proven full-domain bound.
+// Ordinary f32 pow is correctly rounded: its budget is 0 ULP against rounded MPFR results.
+//
+// These functions delegate outside the approximation domains to the ordinary functions.
+// NaN results are canonical. sin/cos/tan(±inf) and asin/acos outside [-1, 1] return NaN.
+// Odd unary functions preserve ±0; cos/exp(±0) = 1; acos(±0) and atan(+inf) return pi/2;
+// atan(-inf) returns -pi/2. atan2 uses ordinary signed-zero and infinity quadrant rules.
+// exp(-inf) = +0; exp(+inf) = +inf. log(±0) = -inf, log(+inf) = +inf, log(x < 0) is NaN.
+// pow keeps ordinary NaN, infinity and signed-zero rules, including pow(x, ±0) = 1.
+#ifdef HX_FAST_F32_USE_INLINE
+#undef HX_FAST_F32_USE_INLINE
+[[nodiscard]] inline f32 sin(f32 x) noexcept {
+    return f32_detail::valid_sin(x) ? f32_detail::eval_sin(x) : math::sin(x);
+}
+
+[[nodiscard]] inline f32 cos(f32 x) noexcept {
+    return f32_detail::valid_cos(x) ? f32_detail::eval_cos(x) : math::cos(x);
+}
+
+[[nodiscard]] inline f32 tan(f32 x) noexcept {
+    return f32_detail::valid_tan(x) ? f32_detail::eval_tan(x) : math::tan(x);
+}
+
+[[nodiscard]] inline f32 asin(f32 x) noexcept {
+    return f32_detail::valid_asin(x) ? f32_detail::eval_asin(x) : math::asin(x);
+}
+
+[[nodiscard]] inline f32 acos(f32 x) noexcept {
+    return f32_detail::valid_acos(x) ? f32_detail::eval_acos(x) : math::acos(x);
+}
+
+[[nodiscard]] inline f32 atan(f32 x) noexcept {
+    return f32_detail::valid_atan(x) ? f32_detail::eval_atan(x) : math::atan(x);
+}
+
+[[nodiscard]] inline f32 atan2(f32 y, f32 x) noexcept {
+    return f32_detail::valid_atan2(y, x) ? f32_detail::eval_atan2(y, x) : math::atan2(y, x);
+}
+
+[[nodiscard]] inline f32 exp(f32 x) noexcept {
+    return f32_detail::valid_exp(x) ? f32_detail::eval_exp(x) : math::exp(x);
+}
+
+[[nodiscard]] inline f32 log(f32 x) noexcept {
+    return f32_detail::valid_log(x) ? f32_detail::eval_log(x) : math::log(x);
+}
+
+[[nodiscard]] inline f32 pow(f32 x, f32 y) noexcept {
+    return f32_detail::valid_pow(x, y) ? f32_detail::eval_pow(x, y) : math::pow(x, y);
+}
+#else
+namespace f32_fallback {
+[[nodiscard]] f32 sin(f32 x) noexcept;
+[[nodiscard]] f32 cos(f32 x) noexcept;
+[[nodiscard]] f32 tan(f32 x) noexcept;
+[[nodiscard]] f32 asin(f32 x) noexcept;
+[[nodiscard]] f32 acos(f32 x) noexcept;
+[[nodiscard]] f32 atan(f32 x) noexcept;
+[[nodiscard]] f32 atan2(f32 y, f32 x) noexcept;
+[[nodiscard]] f32 exp(f32 x) noexcept;
+[[nodiscard]] f32 log(f32 x) noexcept;
+[[nodiscard]] f32 pow(f32 x, f32 y) noexcept;
+}
+
+using f32_fallback::sin;
+using f32_fallback::cos;
+using f32_fallback::tan;
+using f32_fallback::asin;
+using f32_fallback::acos;
+using f32_fallback::atan;
+using f32_fallback::atan2;
+using f32_fallback::exp;
+using f32_fallback::log;
+using f32_fallback::pow;
+#endif
+
+// Spans must have equal lengths. Output may alias either input exactly, but not partially.
+void sin(std::span<const f32> in, std::span<f32> out) noexcept;
+void cos(std::span<const f32> in, std::span<f32> out) noexcept;
+void tan(std::span<const f32> in, std::span<f32> out) noexcept;
+void asin(std::span<const f32> in, std::span<f32> out) noexcept;
+void acos(std::span<const f32> in, std::span<f32> out) noexcept;
+void atan(std::span<const f32> in, std::span<f32> out) noexcept;
+void atan2(std::span<const f32> y, std::span<const f32> x, std::span<f32> out) noexcept;
+void exp(std::span<const f32> in, std::span<f32> out) noexcept;
+void log(std::span<const f32> in, std::span<f32> out) noexcept;
+void pow(std::span<const f32> x, std::span<const f32> y, std::span<f32> out) noexcept;
+
+// f64 follows the same fallback, rounding, and aliasing rules. Inclusive fast domains:
+// sin/cos/tan |x| <= 32 radians; asin/acos |x| <= 1; atan finite x; atan2 two normal
+// arguments; exp -708 <= x <= 0x1.62e42fefa39efp+9; log positive normal x; pow 0.5 <= x <= 2 and
+// |y| <= 1. The empirical ceiling is 4 steps from ordinary Cogitar: 4 from the correctly
+// rounded result for trig, inverse trig and pow. Ordinary f64 pow has a budget of 0 ULP
+// against rounded MPFR results, not zero error against the unrounded real value.
+// See docs/fast-f64.md for measurements and units.
+[[nodiscard]] f64 sin(f64 x) noexcept;
+[[nodiscard]] f64 cos(f64 x) noexcept;
+[[nodiscard]] f64 tan(f64 x) noexcept;
+[[nodiscard]] f64 asin(f64 x) noexcept;
+[[nodiscard]] f64 acos(f64 x) noexcept;
+[[nodiscard]] f64 atan(f64 x) noexcept;
+[[nodiscard]] f64 atan2(f64 y, f64 x) noexcept;
+[[nodiscard]] f64 exp(f64 x) noexcept;
+[[nodiscard]] f64 log(f64 x) noexcept;
+[[nodiscard]] f64 pow(f64 x, f64 y) noexcept;
+
+void sin(std::span<const f64> in, std::span<f64> out) noexcept;
+void cos(std::span<const f64> in, std::span<f64> out) noexcept;
+void tan(std::span<const f64> in, std::span<f64> out) noexcept;
+void asin(std::span<const f64> in, std::span<f64> out) noexcept;
+void acos(std::span<const f64> in, std::span<f64> out) noexcept;
+void atan(std::span<const f64> in, std::span<f64> out) noexcept;
+void atan2(std::span<const f64> y, std::span<const f64> x, std::span<f64> out) noexcept;
+void exp(std::span<const f64> in, std::span<f64> out) noexcept;
+void log(std::span<const f64> in, std::span<f64> out) noexcept;
+void pow(std::span<const f64> x, std::span<const f64> y, std::span<f64> out) noexcept;
+
+// COGITAR_FORCE_TIER can lower the batch tier just as for the ordinary span functions.
+[[nodiscard]] cpu::KernelTier batch_kernel_tier() noexcept;
+
+}

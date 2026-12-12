@@ -1,0 +1,3 @@
+# Keep the names of the Arm scalar kernels and coefficient tables traceable to the pin.
+InheritParentConfig: false
+Checks: '-*,clang-analyzer-*,bugprone-sizeof-expression'

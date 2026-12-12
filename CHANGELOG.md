@@ -1,0 +1,115 @@
+# Release notes
+
+## 1.0.0
+
+Cogitar is a C++23 maths library for simulation, graphics and geometry.
+
+### Using the library
+
+- With CMake 3.25 or later, use `find_package(cogitar 1.0 CONFIG REQUIRED)` and
+  link `cogitar::cogitar`. CMake accepts the requested version or a newer one
+  with the same major version. See the [README](README.md) for FetchContent. Installed
+  `detail/` headers and the internal CPU tier helpers are not public API.
+  `kernel_tier_rank`, `parse_kernel_tier_name`, `clamp_kernel_tier` and
+  `kernel_tier_supported_on_host` were removed from the installed `cogitar/base/cpu.hpp`.
+- **Upgrading from a development build:** recompile objects built against older
+  headers on macOS arm64 and x86-64. In SIMD builds `hx::math::multiply_dispatched`
+  is now inline. The old archive symbol is gone, so relinking is not enough.
+- Development builds were tested on macOS arm64 with Apple Clang. Linux x86-64
+  builds with Clang and GCC were tested before each merge; there is no public CI.
+  Windows x64 tests and installed consumers built with clang-cl and MSVC ran under
+  Wine, not on native Windows.
+- `COGITAR_SCALAR_ONLY` omits SIMD dispatch objects and exports the scalar setting
+  to consumers. On Linux and macOS, `COGITAR_SANITIZE` enables ASan, UBSan and
+  vector container checks for in-tree consumers. Installed consumers inherit the
+  runtime link requirements, not instrumentation.
+
+### Maths and geometry
+
+- f32 and f64 vectors, column-major 4×4 and affine 3×4 matrices, quaternions,
+  shortest-arc interpolation, matrix inverses and binary16 conversion. Compose,
+  decompose and interpolate translation, rotation and scale.
+- Finite and infinite reversed-Z perspective, including off-axis views, reversed-Z
+  orthographic projection, analytic inverses, look-at and jitter for Vulkan and
+  Metal. `WorldPosition` supports relative coordinates and grid-based origin
+  rebasing. A rebase cannot recover precision lost in f32 storage.
+- AABBs, spheres, planes and frusta, with overlap, ray and affine box queries.
+  Batch culling returns classifications, visibility masks or compact indices.
+  It matches scalar `classify` on the stored f32 planes, not an ideal clip volume.
+- A dynamic AABB tree with bulk construction, incremental edits and spatial queries.
+  3D Quickhull returns polygon faces, planes and half-edge adjacency.
+- 2D polygon triangulation with holes and Delaunay triangulation with optional
+  constraints. Both use exact-sign predicates. See [the coordinate limits and
+  input rules](include/cogitar/math/triangulation.hpp).
+- Batched f32 point and direction transforms on interleaved or separate components,
+  parent-first matrix composition and four-influence skinning. Linear blend skinning
+  does not support non-uniform scale for normals and tangents. Dual-quaternion
+  skinning requires rigid joints: no scale, shear or reflections.
+
+### SIMD and replay
+
+`COGITAR_FORCE_TIER=scalar|neon|sse42|avx2|avx512` can lower runtime dispatch.
+It does not change direct `Mat4x4::operator*`. In x86-64 SIMD builds, the f32 product uses SSE
+and the f64 inverse evaluates cofactors in SSE2 pairs. Non-NaN results retain
+their previous bits; NaN payloads may differ.
+
+Simulation matrix products preserve scalar order, including signed zeros and
+subnormals. Inline products on x86-64 and arm64 stay unfused even with
+`-ffp-contract=fast`. Fast matrix products may fuse. Batch transforms and both
+skinning paths match the unfused scalar reference for finite inputs and
+intermediates. Replay tests also pin selected f64 results. Use the CMake target's
+strict floating-point flags or equivalent, with contraction off, round-to-nearest
+and gradual underflow. These guarantees apply to specific operations, not entire applications.
+
+### Transcendentals
+
+Ordinary f32 and f64 `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`,
+`log` and `pow` have scalar and span forms. Spans match scalar results lane by
+lane and do not allow partial overlap. Ordinary f64 `pow` and `atan2` run scalar
+per lane. Some f64 trig and inverse trig paths, and f32 `pow`, need hardware FMA
+to vectorize. Floating-point exception flags are unspecified.
+
+CORE-MATH supplies correctly rounded trig, inverse trig, `pow` and f32 `exp` and
+`log`. Its wrappers canonicalize NaNs. Ordinary f64 `exp` and `log` use Arm
+Optimized Routines and do not guarantee correct rounding.
+The MPFR fixtures require exact matches for `tan`, inverse trig
+and `pow`; the `sin`, `cos`, `exp` and `log` fixtures allow one step for f32 and
+two for f64. On x86-64, scalar CORE-MATH kernels can use hardware FMA at AVX2 and
+above. `COGITAR_X86_LEVEL=3` builds only the hardware-FMA copy and rejects older
+CPUs at startup.
+
+### Fast approximations
+
+`hx::math::fast` offers all ten functions separately for use outside simulation.
+Results may vary by tier and between vector lanes and scalar tails. Inputs outside
+the approximation domains use ordinary Cogitar. The test ceiling is four
+representable steps from ordinary Cogitar, **not** a uniform real-error bound.
+The [f32 sweeps](docs/fast-f32.md) covered every in-domain unary input on Mac
+scalar and NEON, but only slices of `atan2` and `pow`. The [f64 sweeps](docs/fast-f64.md)
+sampled all ten domains, with a smaller AVX-512 sample under Intel SDE.
+
+The table shows inclusive fast domains and observed maximum steps from ordinary
+Cogitar. The last column instead reports the worst observed error against a
+200-bit reference on Mac. The f32 column covers Mac scalar and NEON; the f64
+column covers scalar, NEON, SSE4.2 and AVX2.
+
+| Function | f32 domain | f64 domain | f32 | f64 | f64 AVX-512 (SDE) | f64 error (ULP) |
+|---|---|---|---:|---:|---:|---:|
+| sin | `abs(x) <= 32` radians | same | 2 | 1 | 1 | 1.33 |
+| cos | `abs(x) <= 32` radians | same | 2 | 1 | 1 | 1.45 |
+| tan | `abs(x) <= 32` radians | same | 3 | 3 | 3 | 2.23 |
+| asin | `abs(x) <= 1` | same | 2 | 2 | 2 | 2.08 |
+| acos | `abs(x) <= 1` | same | 1 | 1 | 1 | 1.15 |
+| atan | finite `x` | same | 3 | 2 | 2 | 1.91 |
+| atan2 | both arguments normal | same | 3 | 3 | 3 | 2.56 |
+| exp | `abs(x) <= 80` | `-708 <= x <= 0x1.62e42fefa39efp+9` | 1 | 1 | 1 | 1.00 |
+| log | positive normal `x` | same | 2 | 2 | 2 | 1.96 |
+| pow | `0.4f <= x <= 2.5f`, `abs(y) <= 2` | `0.5 <= x <= 2`, `abs(y) <= 1` | 3 | 2 | 1 | 1.50 |
+
+Fast f32 scalar calls match unfused scalar spans even with contraction enabled
+in consumer code. The fast header rejects `__FAST_MATH__` unless consumers define
+`COGITAR_FAST_F32_OUT_OF_LINE` consistently. Link a normally built library.
+
+Cogitar is [MIT licensed](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md)
+for the numerical kernels and geometry adaptations, including earcut.hpp,
+Shewchuk's predicates and delaunator-cpp.
