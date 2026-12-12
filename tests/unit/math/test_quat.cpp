@@ -1,7 +1,7 @@
 #include "cogitar/base/cpu.hpp"
 #include "cogitar/base/types.hpp"
 #include "cogitar/math/conventions.hpp"
-#include "cogitar/math/mat3x4.hpp"
+#include "cogitar/math/mat3.hpp"
 #include "cogitar/math/quat.hpp"
 #include "cogitar/math/transcendental.hpp"
 #include "cogitar/math/vec.hpp"
@@ -555,7 +555,8 @@ TEST_CASE("quat_from_mat3x4_inverts_mat3x4_from_rotation_for_random_unit_quatern
     for (int i = 0; i < 100000; ++i) {
         const Quat q = random_unit_quat(random);
         const Quat recovered = quat_from_mat3x4(mat3x4_from_rotation(q));
-        if (!same_or_negated(recovered, q, 1e-5f)) {
+        if (!same_or_negated(recovered, q, 1e-5f) ||
+            !same_or_negated(quat_from_mat3(mat3_from_rotation(q)), q, 1e-5f)) {
             ++bad;
         }
     }
@@ -571,6 +572,9 @@ TEST_CASE("quat_from_mat3x4_recover_rotation_column_that_prefer_each_branch") {
     CHECK(same_or_negated(quat_from_mat3x4(mat3x4_from_rotation(about_y)), about_y, 1e-5f));
     CHECK(same_or_negated(quat_from_mat3x4(mat3x4_from_rotation(about_z)), about_z, 1e-5f));
     CHECK(same_or_negated(quat_from_mat3x4(mat3x4_from_rotation(about_w)), about_w, 1e-5f));
+    for (const auto q : {about_x, about_y, about_z, about_w}) {
+        CHECK(same_or_negated(quat_from_mat3(mat3_from_rotation(q)), q, 1e-5f));
+    }
 }
 
 TEST_CASE("quat_from_mat3x4_accepts_mat3x4_from_rotation_for_near_unit_axis_at_pi") {
@@ -578,6 +582,7 @@ TEST_CASE("quat_from_mat3x4_accepts_mat3x4_from_rotation_for_near_unit_axis_at_p
     const Quat q = quat_from_axis_angle(Vec3{0.999991f, 0.0f, 0.0f}, pi_f32);
     const Mat3x4 m = mat3x4_from_rotation(q);
     CHECK(same_or_negated(quat_from_mat3x4(m), q, 1e-5f));
+    CHECK(same_or_negated(quat_from_mat3(mat3_from_rotation(q)), q, 1e-5f));
 }
 
 TEST_CASE("quat_from_mat3x4_recovers_hand_built_rotation_matrices_up_to_sign") {
@@ -596,9 +601,14 @@ TEST_CASE("quat_from_mat3x4_recovers_hand_built_rotation_matrices_up_to_sign") {
     const Mat3x4 half_z{{Vec3{-1.0f, 0.0f, 0.0f}, Vec3{0.0f, -1.0f, 0.0f}, world_backward, Vec3{}}};
     const Quat expect_hz = quat_from_axis_angle(world_backward, pi_f32);
     CHECK(same_or_negated(quat_from_mat3x4(half_z), expect_hz, 1e-6f));
+    CHECK(same_or_negated(quat_from_mat3(linear(quarter_x)), expect_qx, 1e-6f));
+    CHECK(same_or_negated(quat_from_mat3(linear(half_x)), expect_hx, 1e-6f));
+    CHECK(same_or_negated(quat_from_mat3(linear(half_y)), expect_hy, 1e-6f));
+    CHECK(same_or_negated(quat_from_mat3(linear(half_z)), expect_hz, 1e-6f));
 
     const Vec3 mixed_axis = normalize(Vec3{1.0f, 1.0f, 1.0f});
     const Quat expect_mixed = quat_from_axis_angle(mixed_axis, pi_f32);
+    CHECK(same_or_negated(quat_from_mat3(mat3_from_rotation(expect_mixed)), expect_mixed, 1e-5f));
     CHECK(same_or_negated(quat_from_mat3x4(mat3x4_from_rotation(expect_mixed)), expect_mixed,
                           1e-5f));
 }
