@@ -70,9 +70,9 @@ f32 outward(f64 extent) noexcept {
 }
 
 Obb refit(const Mat3x4& m, const Obb& b) noexcept {
-    Vec3 low{}, high{};
     const auto points = corners(b);
-    low = high = transform_point(m, points[0]);
+    Vec3 low = transform_point(m, points[0]), high = low;
+    HX_CHECK(is_finite(low));
     for (usize i = 1; i < points.size(); ++i) {
         const Vec3 p = transform_point(m, points[i]);
         HX_CHECK(is_finite(p));
@@ -84,6 +84,38 @@ Obb refit(const Mat3x4& m, const Obb& b) noexcept {
     const Vec3d a = widen(c) - widen(low), z = widen(high) - widen(c);
     return {c, {outward(std::max(a.x, z.x)), outward(std::max(a.y, z.y)),
                 outward(std::max(a.z, z.z))}, quat_identity};
+}
+
+bool perpendicular(const Mat3d& frame) noexcept {
+    for (int i = 0; i < 3; ++i) {
+        const auto a = frame.columns[i], b = frame.columns[(i + 1) % 3];
+        // Only cancellation between terms can hide shear. An absolute
+        // tolerance here would drop a small skew on a very long box.
+        if (std::fabs(dot(a, b)) > 0x1p-21 * dot(magnitude(a), magnitude(b))) return false;
+    }
+    return true;
+}
+
+Quat orientation(Mat3d frame) noexcept {
+    auto& axes = frame.columns;
+    for (auto& a : axes) if (length_squared(a) != 0) a = normalize(a);
+    // A collapsed dimension has no preferred direction. Complete the
+    // surviving line or rectangle without changing its nonzero axes.
+    for (int i = 0; i < 3; ++i) {
+        const auto x = axes[i];
+        if (length_squared(x) == 0) continue;
+        auto& y = axes[(i + 1) % 3];
+        auto& z = axes[(i + 2) % 3];
+        if (length_squared(y) == 0 && length_squared(z) == 0) {
+            const Vec3d seed = std::fabs(x.x) < 0.75 ? Vec3d{1, 0, 0} : Vec3d{0, 1, 0};
+            y = normalize(cross(seed, x));
+        }
+        if (length_squared(y) == 0) y = normalize(cross(z, x));
+        if (length_squared(z) == 0) z = normalize(cross(x, y));
+        if (determinant(frame) < 0) axes[0] = -axes[0];
+        return to_f32(quat_from_mat3(frame));
+    }
+    return quat_identity;
 }
 
 }
@@ -191,20 +223,22 @@ Obb transform_obb(const Mat3x4& m, const Obb& b) noexcept {
     const auto axes = basis(b);
     const auto centre = transform_point(m, b.centre_m);
     HX_CHECK(is_finite(centre));
-    const auto motion = decompose(m);
-    if (motion.status == TransformStatus::success) {
-        const Vec3 error = abs(motion.transform.scale - Vec3{1, 1, 1});
-        if (std::max({error.x, error.y, error.z}) <= 0x1p-22f) {
-            return {centre, b.half_extents_m, motion.transform.rotation * b.rotation};
-        }
+    const Mat3d map{{widen(m.columns[0]), widen(m.columns[1]), widen(m.columns[2])}};
+    const auto unit = [](Vec3d v) {
+        const auto a = magnitude(v);
+        if (a.x + a.y + a.z == std::max({a.x, a.y, a.z})) return length_squared(v) == 1;
+        return std::fabs(length_squared(v) - 1) <= 0x1p-21;
+    };
+    if (unit(map.columns[0]) && unit(map.columns[1]) && unit(map.columns[2]) &&
+        perpendicular(map) && determinant(map) > 0) {
+        return {centre, b.half_extents_m, orientation(map) * b.rotation};
     }
     // Only scales along the source box's own axes keep the image rectangular.
-    const Mat3 frame{{to_f32(axes.columns[0]), to_f32(axes.columns[1]), to_f32(axes.columns[2])}};
-    const auto image = decompose(mat3x4_from(linear(m) * frame, centre));
-    if (!image) return refit(m, b);
-    const Vec3 e = abs(image.transform.scale) * b.half_extents_m;
-    HX_CHECK(is_finite(e));
-    return {centre, e, image.transform.rotation};
+    const auto image = map * axes;
+    if (!perpendicular(image)) return refit(m, b);
+    const auto& [x, y, z] = image.columns;
+    const Vec3d scale{length(x), length(y), length(z)};
+    return {centre, to_f32(scale * widen(b.half_extents_m)), orientation(image)};
 }
 
 }
