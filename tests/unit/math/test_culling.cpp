@@ -281,7 +281,8 @@ Expected expected_of(const Frustum& frustum, const Scene& scene) {
         expected.min_max.push_back(classify(frustum, scene.boxes[i]));
         const Vec3 c = scene.centres[i], e = scene.extents[i];
         expected.centre.push_back(classify(frustum, Aabb{c - e, c + e}));
-        CHECK(classify(frustum, Obb{c, e, quat_identity}) == expected.centre.back());
+        const Obb identity{c, e, quat_identity};
+        CHECK(classify(frustum, identity) == classify(frustum, enclosing_aabb(identity)));
     }
     return expected;
 }
