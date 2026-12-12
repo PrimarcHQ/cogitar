@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <span>
 
 using namespace hx;
 using namespace hx::math;
@@ -168,6 +169,24 @@ TEST_CASE("rebase_oscillating_camera_across_threshold_settles") {
     }
 }
 
+// A packed shift must neither mix axes nor overwrite neighbouring positions at either end.
+TEST_CASE("shift_preserves_every_component_and_tail_bit") {
+    using Bits = std::array<u32, 3>;
+    const Vec3 shift{0.25f, -2.5f, -0.0f};
+    for (usize count = 0; count <= 17; ++count) {
+        std::array<Vec3, 19> points{};
+        for (usize i = 0; i < points.size(); ++i) {
+            points[i] = {static_cast<f32>(i) * 0.1f, -static_cast<f32>(i), i % 2 ? -0.0f : 3.0f};
+        }
+        auto expected = points;
+        for (usize i = 1; i <= count; ++i) expected[i] += shift;
+        shift_relative_positions(shift, std::span(points).subspan(1, count));
+        for (usize i = 0; i < points.size(); ++i) {
+            CHECK(std::bit_cast<Bits>(points[i]) == std::bit_cast<Bits>(expected[i]));
+        }
+    }
+}
+
 TEST_CASE("shift_stored_relative_matches_recompute_when_exact") {
     RebaseOrigin origin{.origin_m = {}};
     const RebaseResult rebase =
@@ -244,6 +263,16 @@ TEST_CASE("rebase_rejects_off_grid_origin") {
 }
 
 TEST_CASE("shift_relative_positions_rejects_out_of_range_result") {
+    CHECK(hx::test::child_rejects([] {
+        std::array<Vec3, 4> relatives{};
+        relatives.back().z = std::numeric_limits<f32>::quiet_NaN();
+        shift_relative_positions({}, relatives);
+    }));
+    CHECK(hx::test::child_rejects([] {
+        std::array<Vec3, 4> relatives{};
+        relatives[1].y = 1.0f;
+        shift_relative_positions({0, 131072.0f, 0}, relatives);
+    }));
     CHECK(hx::test::child_rejects([] {
         std::array<Vec3, 1> relatives{Vec3{-1.0f, 0.0f, 0.0f}};
         shift_relative_positions(Vec3{-131072.0f, 0.0f, 0.0f}, relatives);
