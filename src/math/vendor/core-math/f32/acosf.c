@@ -39,6 +39,8 @@ SOFTWARE.
 
 HX_FENV_ACCESS()
 
+#include "../canonical_nan.h"
+
 typedef union {float f; uint32_t u;} b32u32_u;
 typedef union {double f; uint64_t u;} b64u64_u;
 
@@ -48,11 +50,11 @@ static HX_NOINLINE float as_special(float x){
   if(t.u == (0x7fu<<23)) return 0.0f; // x=1
   if(t.u == (0x17fu<<23)) return pih + pil;  // x=-1
   uint32_t ax = t.u<<1;
-  if(ax>(0xffu<<24)) return x + x; // nan
+  if(ax>(0xffu<<24)) return cogitar_nan32(x + x); // nan
 #ifdef CORE_MATH_SUPPORT_ERRNO
   errno = EDOM;
 #endif
-  return 0.0f/0.0f; // to raise FE_INVALID
+  return cogitar_nan32(0.0f/0.0f); // to raise FE_INVALID
 }
 
 static double poly12(double z, const double *c){

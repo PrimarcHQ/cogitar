@@ -34,6 +34,8 @@ SOFTWARE.
 
 HX_FENV_ACCESS()
 
+#include "../canonical_nan.h"
+
 /* __builtin_roundeven was introduced in gcc 10:
    https://gcc.gnu.org/gcc-10/changes.html,
    and in clang 17 */
@@ -124,11 +126,11 @@ static float HX_NOINLINE as_cosf_big(float x){
   b32u32_u t = {.f = x};
   uint32_t ax = t.u<<1;
   if(HX_EXPECT(ax>=0xffu<<24, 0)){ // nan or +-inf
-    if(ax<<8) return x + x; // nan
+    if(ax<<8) return cogitar_nan32(x + x); // nan
 #ifdef CORE_MATH_SUPPORT_ERRNO
     errno = EDOM;
 #endif
-    return 0.0f/0.0f; // to raise FE_INVALID
+    return cogitar_nan32(0.0f/0.0f); // to raise FE_INVALID
   }
   int ia;
   double z = rbig(t.u, &ia);
