@@ -1,5 +1,17 @@
 # Release notes
 
+## 1.0.1
+
+- **Performance:** the opt-in `hx::math::fast` f32 scalar functions are now faster
+  than the ordinary ones. On x86-64 with AVX2, `sin`, `exp`, `pow` and `atan2` drop
+  by 20-45%, and the fast `mat4` product by about 45%. Under clang-cl on Windows,
+  fast scalar f32 functions were up to 10x slower than on Linux; they now match.
+  Ordinary results are unchanged, bit for bit. Fast results stay within the
+  documented four-step ceiling.
+- **Docs:** `llms.txt` and `CITATION.cff` were added; the README opening and the
+  docs titles are clearer.
+- No API or ABI changes.
+
 ## 1.0.0
 
 Cogitar is a C++23 maths library for simulation, graphics and geometry.
