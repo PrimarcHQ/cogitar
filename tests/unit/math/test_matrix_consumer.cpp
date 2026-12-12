@@ -1,3 +1,4 @@
+#include "../../standalone_math/contraction.hpp"
 #include "cogitar/math/dispatch.hpp"
 #include "cogitar/math/mat4x4.hpp"
 #include "cogitar/math/vec.hpp"
@@ -67,6 +68,7 @@ constexpr Mat4x4 constant_product = witness_a * witness_bs;
 
 int main() {
     u32 different = 0;
+    different += !test::parallel_cross();
     Mat4x4 a = witness_a;
     Mat4x4 b = witness_bs;
     const Mat4x4 runtime = a * b;
