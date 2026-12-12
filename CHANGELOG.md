@@ -1,5 +1,36 @@
 # Release notes
 
+## 1.1.0
+
+- **Linear maps:** `Mat3` and `Mat3d` store 3×3 matrices without padding, with
+  products, `inverse`, `inverse_transpose` for normals and a non-trapping
+  `try_inverse`. `linear` and `mat3x4_from` convert to and from affine matrices.
+  See [Linear maps](docs/mat3.md).
+- **Euler angles:** `EulerAngles` and `EulerAnglesd` convert to and from
+  quaternions and `Mat3` in all six product orders, in f32 and f64. Extraction
+  has a canonical range and an optional hint that keeps curves continuous. See
+  [Euler angles](docs/euler.md).
+- **Oriented boxes:** `Obb` supports affine transforms, containment, box overlap,
+  ray hits and frustum classification. `enclosing_aabb` rounds outwards, so the
+  box it returns always contains the oriented box. See [Oriented boxes](docs/obb.md).
+- **Integer vectors:** signed and unsigned 2-, 3- and 4-lane vectors, packed
+  `Vec3i16` and `Vec4u8` storage, floor division and modulo for grids, lane
+  comparisons returning masks, and `select`, `any` and `all`. Overflow wraps and
+  invalid division traps. See [Integer vectors](docs/integer-vectors.md).
+<!-- Speed round 3 (feat/perf-round3) goes here as a **Performance:** item once it merges. -->
+- **Packaging:** the installed package has a `base` component. Use
+  `find_package(cogitar CONFIG REQUIRED COMPONENTS base)` and link `cogitar::base`
+  to depend on the base library alone. `cogitar::cogitar` links it for you. The
+  base objects now live in their own `hx_base` archive, so builds that link
+  `libcogitar` directly, without CMake, must link `libhx_base` as well.
+- **Tests:** new regression coverage for rounding, rotation, convex hull splits,
+  tier selection and concave ear order. Polygon triangulation builds its ear
+  blocker runs iteratively instead of recursively. Installed base-only and full
+  consumers are now tested through CTest.
+- **Windows:** `scripts/test-windows-msvc-wine.sh` checks for its MSVC
+  prerequisites and reads `MSVC_ROOT`; see [Building](docs/build.md).
+- Public headers gain new API only; existing functions and types are unchanged.
+
 ## 1.0.3
 
 - **Performance:** scalar f64 `tan` is faster for multi-turn arguments, and the
