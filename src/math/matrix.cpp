@@ -17,7 +17,10 @@
 #if defined(HX_USE_NEON)
 #include <arm_neon.h>
 #elif defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
-#include <emmintrin.h>
+#include <immintrin.h>
+#if HX_X86_LEVEL >= 3 && defined(HX_COMPILER_CLANG)
+#define COGITAR_WIDE_INVERSE
+#endif
 #endif
 
 namespace hx::math {
@@ -67,6 +70,11 @@ F determinant_from_minors(const Minors<F>& k) noexcept {
     return k.s[0] * k.c[5] - k.s[1] * k.c[4] + k.s[2] * k.c[3] + k.s[3] * k.c[2] - k.s[4] * k.c[1] +
            k.s[5] * k.c[0];
 }
+
+#if defined(COGITAR_WIDE_INVERSE)
+// Only the private kernel may assume the configured ISA, not inline header functions.
+#pragma clang attribute push(__attribute__((target("avx2"))), apply_to = function)
+#endif
 
 // Each step of inverse_with is a lane-wise IEEE operation or a pure lane move, so the scalar
 // oracle, SSE2 and NEON round identically and the inverse replays across machines.
@@ -235,6 +243,48 @@ HX_FORCE_INLINE NativeLanes swap_halves(NativeLanes a) noexcept {
     return _mm_shuffle_ps(a, a, _MM_SHUFFLE(1, 0, 3, 2));
 }
 
+#if defined(COGITAR_WIDE_INVERSE)
+// Keep a whole double column together without changing cofactor or reduction order.
+struct NativeDoubleLanes {
+    __m256d lanes;
+};
+
+HX_FORCE_INLINE NativeDoubleLanes mul(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {_mm256_mul_pd(a.lanes, b.lanes)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes add(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {_mm256_add_pd(a.lanes, b.lanes)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes sub(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {_mm256_sub_pd(a.lanes, b.lanes)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes low_halves(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {_mm256_permute2f128_pd(a.lanes, b.lanes, 0x20)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes high_halves(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {_mm256_permute2f128_pd(a.lanes, b.lanes, 0x31)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes even_lanes(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {_mm256_permute4x64_pd(_mm256_unpacklo_pd(a.lanes, b.lanes), _MM_SHUFFLE(3, 1, 2, 0))};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes odd_lanes(NativeDoubleLanes a, NativeDoubleLanes b) noexcept {
+    return {_mm256_permute4x64_pd(_mm256_unpackhi_pd(a.lanes, b.lanes), _MM_SHUFFLE(3, 1, 2, 0))};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes swap_neighbours(NativeDoubleLanes a) noexcept {
+    return {_mm256_permute_pd(a.lanes, 5)};
+}
+
+HX_FORCE_INLINE NativeDoubleLanes swap_halves(NativeDoubleLanes a) noexcept {
+    return {_mm256_permute4x64_pd(a.lanes, _MM_SHUFFLE(1, 0, 3, 2))};
+}
+#else
 // The library builds without auto-vectorisation, so without explicit pairs the f64 cofactor
 // kernel runs one lane at a time.
 struct NativeDoubleLanes {
@@ -277,6 +327,7 @@ HX_FORCE_INLINE NativeDoubleLanes swap_neighbours(NativeDoubleLanes a) noexcept 
 HX_FORCE_INLINE NativeDoubleLanes swap_halves(NativeDoubleLanes a) noexcept {
     return {a.high, a.low};
 }
+#endif
 #else
 using NativeLanes = Vec4;
 #endif
@@ -381,7 +432,11 @@ HX_FORCE_INLINE bool all_zero(NativeLanes value) noexcept {
 }
 
 HX_FORCE_INLINE bool all_zero(NativeDoubleLanes value) noexcept {
+#if defined(COGITAR_WIDE_INVERSE)
+    return _mm256_movemask_pd(_mm256_cmp_pd(value.lanes, _mm256_setzero_pd(), _CMP_EQ_OQ)) == 15;
+#else
     return _mm_movemask_pd(_mm_cmpeq_pd(_mm_add_pd(value.low, value.high), _mm_setzero_pd())) == 3;
+#endif
 }
 #elif defined(HX_USE_NEON)
 HX_FORCE_INLINE bool all_zero(NativeLanes value) noexcept {
@@ -394,7 +449,7 @@ HX_FORCE_INLINE bool all_zero(NativeDoubleLanes value) noexcept {
 #endif
 
 template <class V, class M>
-HX_FORCE_INLINE M inverse_with(const M& m) noexcept {
+inline M inverse_with(const M& m) noexcept {
     using Vec = std::remove_cvref_t<decltype(m.columns[0])>;
     using F = decltype(Vec::x);
     const Cofactors<V> k =
@@ -422,6 +477,10 @@ HX_FORCE_INLINE M inverse_with(const M& m) noexcept {
             add(sub(columns[2], columns[2]), sub(columns[3], columns[3])))));
     return std::bit_cast<M>(columns);
 }
+
+#if defined(COGITAR_WIDE_INVERSE)
+#pragma clang attribute pop
+#endif
 
 }
 
