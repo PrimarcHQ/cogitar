@@ -1,8 +1,10 @@
 # Cogitar
 
-[![Licence: MIT](https://img.shields.io/github/license/PrimarcHQ/cogitar)](LICENSE)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/PrimarcHQ/cogitar)](https://github.com/PrimarcHQ/cogitar/releases)
 ![C++23](https://img.shields.io/badge/C%2B%2B-23-blue)
+
+![Cogitar: a C++23 maths library with correctly rounded, bit-identical results on every platform](docs/images/cogitar-banner.jpg)
 
 Cogitar is a C++23 math (maths) library with SIMD vectors, matrices and quaternions for games, graphics and simulation. Its sin, cos, tan, asin, acos, atan, atan2 and pow are correctly rounded, and results are bit-identical on Linux, macOS and Windows.
 
