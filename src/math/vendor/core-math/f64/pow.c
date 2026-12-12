@@ -634,19 +634,22 @@ static inline int log_1 (double *h, double *l, double x) {
      and 2^52 <= _m < 2^53 */
 
   //   log(x) = log(t) + E · log(2)
+  double t = _t.f;
+
   // Find the lookup index
   uint64_t i;
 
   // If m > sqrt(2) we divide it by 2 so ensure 1/sqrt(2) < t < sqrt(2)
   uint64_t c = _m >= 0x16a09e667f3bcd;
+  static const double cy[] = {1.0, 0.5};
+  static const uint64_t cm[] = {44, 45};
+
   _e += c;
   double E = _e;
-  i = _m >> (44 + c); /* i/2^8 <= t < (i+1)/2^8 */
+  i = _m >> cm[c]; /* i/2^8 <= t < (i+1)/2^8 */
   /* when c=1, we have 0x16a09e667f3bcd <= m < 2^53, thus 90 <= i <= 127;
      when c=0, we have 2^52 <= m < 0x16a09e667f3bcd, thus 128 <= i <= 181 */
-  // Halving a normalized significand is exact; avoid a dependent scale lookup.
-  _t.u -= c << 52;
-  double t = _t.f;
+  t *= cy[c];
   /* now 0x1.6a09e667f3bcdp-1 <= t < 0x1.6a09e667f3bcdp+0,
      and log(x) = E * log(2) + log(t) */
 
@@ -1543,8 +1546,7 @@ double cr_pow (double x, double y) {
   f64_u _x = {.f = x};
   f64_u _y = {.f = y};
 
-  if (core_math_expect((_x.u >= 0x7ff0000000000000 ||
-                        (_y.u << 1) >= 0xffe0000000000000), 0)) {
+  if (core_math_expect((_x.u >= 0x7ff0000000000000 || _y.u >= 0x7ff0000000000000), 0)) {
 
     if (core_math_isnan(x)) {
       // IEEE 754-2019: pow(x,+/-0) = 1 if x is not a signaling NaN
