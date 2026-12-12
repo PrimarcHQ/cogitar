@@ -1,5 +1,16 @@
 # Release notes
 
+## 1.0.2
+
+- **Performance:** polygon triangulation (ear clipping), BVH frustum queries and
+  batched position rebasing are faster. Quaternion products, `Vec3` normalisation
+  and `mat4` inverse are faster for f32 and f64. The correctly rounded f64 `tan`,
+  `atan2` and `pow` span (batch) functions are faster. Results are unchanged, bit
+  for bit, on every tier, and correctly rounded functions stay correctly rounded.
+- **Tests:** new coverage for each faster path, including NaN and infinity handling
+  in the quaternion product.
+- No API or ABI changes.
+
 ## 1.0.1
 
 - **Performance:** the opt-in `hx::math::fast` f32 scalar functions are now faster
