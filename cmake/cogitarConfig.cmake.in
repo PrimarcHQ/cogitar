@@ -1,4 +1,14 @@
 @PACKAGE_INIT@
 
-include("${CMAKE_CURRENT_LIST_DIR}/cogitarTargets.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/cogitarBaseTargets.cmake")
+set(cogitar_base_FOUND TRUE)
+if(NOT cogitar_FIND_COMPONENTS OR "cogitar" IN_LIST cogitar_FIND_COMPONENTS)
+    if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/cogitarTargets.cmake")
+        include("${CMAKE_CURRENT_LIST_DIR}/cogitarTargets.cmake")
+        set(cogitar_cogitar_FOUND TRUE)
+    elseif(NOT cogitar_FIND_COMPONENTS)
+        set(cogitar_FOUND FALSE)
+        set(cogitar_NOT_FOUND_MESSAGE "Only the base component is installed. Request COMPONENTS base.")
+    endif()
+endif()
 check_required_components(cogitar)

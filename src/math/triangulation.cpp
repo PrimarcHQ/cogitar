@@ -3,6 +3,7 @@
 // expansion sums and products. The Delaunay sweep adapts delaunator-cpp c1521f6 (MIT), and the ear
 // clipper adapts earcut.hpp 2fbafad (ISC), without its z-order index; see THIRD_PARTY_NOTICES.md.
 
+#include "cogitar/base/assert.hpp"
 #include "cogitar/math/triangulation.hpp"
 
 #include <algorithm>
@@ -239,6 +240,7 @@ private:
     }
 
     static void remove(Node* p) {
+        HX_ASSERT(p->prev->next == p && p->next->prev == p);
         p->removed = true;
         p->next->prev = p->prev;
         p->prev->next = p->next;
@@ -286,11 +288,18 @@ private:
     std::vector<Run> runs_;
 
     void index_run(usize first, usize end) {
-        const usize slot = runs_.size();
-        runs_.emplace_back();
-        const Node* p = candidates_[first];
-        Run run{p->x, p->x, p->y, p->y, first, end, 0};
-        if (end - first <= 8) {
+        // Halving the range costs at most one pending parent per bit of the count.
+        std::array<usize, std::numeric_limits<usize>::digits> parents;
+        usize depth = 0;
+        for (;;) {
+            while (end - first > 8) {
+                HX_ASSERT(depth < parents.size());
+                parents[depth++] = runs_.size();
+                runs_.push_back({0, 0, 0, 0, first, end, 0});
+                end = first + (end - first) / 2;
+            }
+            const Node* p = candidates_[first];
+            Run run{p->x, p->x, p->y, p->y, first, end, runs_.size() + 1};
             for (usize i = first + 1; i < end; ++i) {
                 p = candidates_[i];
                 run.min_x = std::min(run.min_x, p->x);
@@ -298,21 +307,28 @@ private:
                 run.min_y = std::min(run.min_y, p->y);
                 run.max_y = std::max(run.max_y, p->y);
             }
-        } else {
-            const usize mid = first + (end - first) / 2;
-            index_run(first, mid);
-            const usize right = runs_.size();
-            index_run(mid, end);
-            const Run& a = runs_[slot + 1];
-            const Run& b = runs_[right];
-            run.min_x = std::min(a.min_x, b.min_x);
-            run.max_x = std::max(a.max_x, b.max_x);
-            run.min_y = std::min(a.min_y, b.min_y);
-            run.max_y = std::max(a.max_y, b.max_y);
-            run.end = first;
+            runs_.push_back(run);
+            while (depth != 0) {
+                const usize slot = parents[depth - 1];
+                Run& parent = runs_[slot];
+                if (end < parent.end) {
+                    first = end;
+                    end = parent.end;
+                    break;
+                }
+                const Run& left = runs_[slot + 1];
+                const Run& right = runs_[left.skip];
+                parent.min_x = std::min(left.min_x, right.min_x);
+                parent.max_x = std::max(left.max_x, right.max_x);
+                parent.min_y = std::min(left.min_y, right.min_y);
+                parent.max_y = std::max(left.max_y, right.max_y);
+                // Only leaves test blockers; an internal range would rescan both children.
+                parent.end = parent.first;
+                parent.skip = runs_.size();
+                --depth;
+            }
+            if (depth == 0) return;
         }
-        run.skip = runs_.size();
-        runs_[slot] = run;
     }
 
     void clip(Node* ear) {
@@ -571,6 +587,7 @@ private:
         Node* b2 = make(b->index, b->x, b->y);
         Node* an = a->next;
         Node* bp = b->prev;
+        HX_ASSERT(an->prev == a && bp->next == b);
         a->next = b;
         b->prev = a;
         a2->next = an;
@@ -601,12 +618,12 @@ constexpr u32 none = no_halfedge;
 u32 next_in_triangle(u32 h) noexcept { return h - h % 3 + (h + 1) % 3; }
 u32 prev_in_triangle(u32 h) noexcept { return h - h % 3 + (h + 2) % 3; }
 
-f64 squared_distance(Vec2d a, Vec2d b) noexcept {
+f64 squared_distance_m2(Vec2d a, Vec2d b) noexcept {
     const f64 dx = a.x - b.x, dy = a.y - b.y;
     return dx * dx + dy * dy;
 }
 
-f64 circumradius_squared(Vec2d a, Vec2d b, Vec2d c) noexcept {
+f64 circumradius_squared_m2(Vec2d a, Vec2d b, Vec2d c) noexcept {
     const f64 dx = b.x - a.x, dy = b.y - a.y, ex = c.x - a.x, ey = c.y - a.y;
     const f64 bl = dx * dx + dy * dy, cl = ex * ex + ey * ey, d = dx * ey - dy * ex;
     if (bl > 0.0 && cl > 0.0 && d != 0.0) {
@@ -817,7 +834,7 @@ void Mesh::split_edge(u32 h, u32 i) {
 }
 
 // Fallback for a point the sweep order failed to put outside the hull, which only happens when
-// rounding reorders points at almost equal distance. Walks to the triangle holding the point.
+// rounding reorders points at almost equal distance.
 bool Mesh::insert_located(u32 i) {
     const Vec2d q = p_[i];
     u32 t = static_cast<u32>(tri.size() / 3) - 1;
@@ -858,33 +875,33 @@ TriangulationStatus Mesh::build() {
     const Vec2d middle{(lo.x + hi.x) / 2, (lo.y + hi.y) / 2};
 
     u32 i0 = 0, i1 = none, i2 = none;
-    f64 best = std::numeric_limits<f64>::infinity();
+    f64 best_m2 = std::numeric_limits<f64>::infinity();
     for (u32 i = 0; i < n; ++i) {
-        const f64 d = squared_distance(middle, p_[i]);
-        if (d < best) {
+        const f64 d_m2 = squared_distance_m2(middle, p_[i]);
+        if (d_m2 < best_m2) {
             i0 = i;
-            best = d;
+            best_m2 = d_m2;
         }
     }
-    best = std::numeric_limits<f64>::infinity();
+    best_m2 = std::numeric_limits<f64>::infinity();
     for (u32 i = 0; i < n; ++i) {
-        const f64 d = squared_distance(p_[i0], p_[i]);
-        if (i != i0 && d > 0.0 && d < best) {
+        const f64 d_m2 = squared_distance_m2(p_[i0], p_[i]);
+        if (i != i0 && d_m2 > 0.0 && d_m2 < best_m2) {
             i1 = i;
-            best = d;
+            best_m2 = d_m2;
         }
     }
     if (i1 == none) return TriangulationStatus::duplicate_points;
 
     // The seed triangle is the smallest circle through the two closest points. Exact orientation
     // rejects collinear candidates that the circumradius arithmetic cannot tell apart.
-    best = std::numeric_limits<f64>::infinity();
+    best_m2 = std::numeric_limits<f64>::infinity();
     for (u32 i = 0; i < n; ++i) {
         if (i == i0 || i == i1) continue;
-        const f64 r = circumradius_squared(p_[i0], p_[i1], p_[i]);
-        if ((i2 == none || r < best) && orient2d(p_[i0], p_[i1], p_[i]) != 0.0) {
+        const f64 r_m2 = circumradius_squared_m2(p_[i0], p_[i1], p_[i]);
+        if ((i2 == none || r_m2 < best_m2) && orient2d(p_[i0], p_[i1], p_[i]) != 0.0) {
             i2 = i;
-            best = r;
+            best_m2 = r_m2;
         }
     }
     if (i2 == none) return TriangulationStatus::collinear_points;
@@ -897,15 +914,15 @@ TriangulationStatus Mesh::build() {
 
     std::vector<u32> ids(order_.begin(), order_.end());
     if (ids.empty()) {
-        std::vector<f64> dist(n);
+        std::vector<f64> dist_m2(n);
         ids.resize(n);
         for (u32 i = 0; i < n; ++i) {
-            dist[i] = squared_distance(centre_, p_[i]);
+            dist_m2[i] = squared_distance_m2(centre_, p_[i]);
             ids[i] = i;
         }
         // Ties break on coordinates so that equal points end up adjacent.
         std::ranges::sort(ids, [&](u32 a, u32 b) {
-            if (dist[a] != dist[b]) return dist[a] < dist[b];
+            if (dist_m2[a] != dist_m2[b]) return dist_m2[a] < dist_m2[b];
             if (p_[a].x != p_[b].x) return p_[a].x < p_[b].x;
             return p_[a].y < p_[b].y;
         });
@@ -937,7 +954,6 @@ TriangulationStatus Mesh::build() {
         if (i == i0 || i == i1 || i == i2) continue;
         const Vec2d q = p_[i];
 
-        // The hash gives a hull vertex near the point's angle, then the walk finds a visible edge.
         u32 start = none;
         const u32 key = hash_key(q);
         for (u32 j = 0; j < hash_size_; ++j) {
@@ -1216,6 +1232,12 @@ namespace detail {
 
 Triangulation delaunay_triangulate_in_order(std::span<const Vec2d> points_m, std::span<const u32> order,
                                             std::span<const Edge2> constraints) {
+    HX_CHECK(order.size() == points_m.size());
+    std::vector<bool> seen(points_m.size());
+    for (const u32 index : order) {
+        HX_CHECK(index < seen.size() && !seen[index]);
+        seen[index] = true;
+    }
     return triangulate_points(points_m, constraints, order);
 }
 
