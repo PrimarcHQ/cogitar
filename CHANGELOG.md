@@ -17,7 +17,8 @@
   `Vec3i16` and `Vec4u8` storage, floor division and modulo for grids, lane
   comparisons returning masks, and `select`, `any` and `all`. Overflow wraps and
   invalid division traps. See [Integer vectors](docs/integer-vectors.md).
-<!-- Speed round 3 (feat/perf-round3) goes here as a **Performance:** item once it merges. -->
+- **Performance:** the correctly rounded f32 `acos` and f64 `atan2` are faster. Results are
+  unchanged, bit for bit, and both stay correctly rounded.
 - **Packaging:** the installed package has a `base` component. Use
   `find_package(cogitar CONFIG REQUIRED COMPONENTS base)` and link `cogitar::base`
   to depend on the base library alone. `cogitar::cogitar` links it for you. The
