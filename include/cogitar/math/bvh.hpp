@@ -13,6 +13,11 @@
 
 namespace hx::math {
 
+namespace detail {
+// The tree has already validated its bounds. Only straddling planes can cut a child.
+bool narrow_frustum(const Frustum& frustum, const Aabb& box_m, u32& planes) noexcept;
+}
+
 // A bounding-volume tree of axis-aligned boxes in metres, shared by culling, broadphase and tools.
 //
 // A proxy is one leaf. Its ProxyId is the leaf's slot in the single node array, so it stays valid
@@ -246,10 +251,9 @@ void Bvh::query_ray(const Ray& ray, f32 max_distance_m, Visit&& visit) const {
 template <class Visit>
 void Bvh::query_frustum(const Frustum& frustum, Visit&& visit) const {
     if (root_ == null_node) return;
-    // The second field marks a subtree already known to be inside.
     struct Item {
         u32 node;
-        bool inside;
+        u32 planes;
     };
     std::vector<Item> spill;
     std::array<Item, 96> inline_stack;
@@ -271,21 +275,16 @@ void Bvh::query_frustum(const Frustum& frustum, Visit&& visit) const {
         }
         return inline_stack[size];
     };
-    push({root_, false});
+    push({root_, (1u << frustum.planes().size()) - 1u});
     while (size != 0) {
-        const Item item = pop();
+        Item item = pop();
         const Node& node = nodes_[item.node];
-        bool inside = item.inside;
-        if (!inside) {
-            const FrustumRelation relation = classify(frustum, node.box_m);
-            if (relation == FrustumRelation::outside) continue;
-            inside = relation == FrustumRelation::inside;
-        }
+        if (item.planes && !detail::narrow_frustum(frustum, node.box_m, item.planes)) continue;
         if (is_leaf(node)) {
             if (!visit(item.node, node.user_data)) return;
         } else {
-            push({node.child1, inside});
-            push({node.child2, inside});
+            push({node.child1, item.planes});
+            push({node.child2, item.planes});
         }
     }
 }
