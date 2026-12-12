@@ -1,3 +1,4 @@
+#include "cogitar/base/cpu.hpp"
 #include "cogitar/base/types.hpp"
 #include "cogitar/math/conventions.hpp"
 #include "cogitar/math/mat3x4.hpp"
@@ -35,6 +36,14 @@ TEST_CASE("quat_product_keeps_the_unfused_component_bits") {
         CHECK(std::bit_cast<QBits>(a * b) == std::bit_cast<QBits>(product));
     };
     check({-0.0f, 0, -0.0f, 1}, {0, -0.0f, -0x1p-149f, 0});
+    {
+        const cpu::ScopedFpExceptionMask exceptions;
+        // Keep the subtracted x products at runtime: XOR would reverse their NaN signs.
+        const volatile f32 nan = std::bit_cast<f32>(0x7fc12345u);
+        const volatile f32 inf = std::numeric_limits<f32>::infinity();
+        check({nan, 2, 3, 4}, {1, 2, 3, 4});
+        check({inf, 2, 3, 4}, {0, 2, 0, 4});
+    }
     for (int k = 0; k < 20000; ++k) {
         const Quat a = normalize(Quat{next(), next(), next(), next()});
         check(a, {next(), next(), next(), next()});
