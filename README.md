@@ -20,6 +20,7 @@ The exact limits are in the [release notes](CHANGELOG.md).
 
 - f32 and f64 vectors, 4×4 and affine 3×4 matrices, quaternions and transforms
 - [Packed 3×3 matrices](docs/mat3.md) for linear maps and normal transforms
+- [Oriented boxes](docs/obb.md) for overlap, culling and picking
 - [Euler angles](docs/euler.md) in all six axis orders
 - [Packed integer vectors, grid arithmetic and lane masks](docs/integer-vectors.md)
 - Reversed-Z cameras for Vulkan and Metal, and origin rebasing for large worlds
