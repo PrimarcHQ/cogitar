@@ -16,6 +16,7 @@ add_executable(cogitar_unit
     unit/math/test_veci.cpp
     unit/math/test_f64_matrix_conventions.cpp
     unit/math/test_mat3.cpp
+    unit/math/test_euler.cpp
     unit/math/test_inverse_trigonometric.cpp
     unit/math/test_fp_determinism.cpp unit/math/fp_oracle.cpp
     unit/math/test_geometry.cpp unit/math/test_geometry_reference.cpp unit/math/test_bvh.cpp
