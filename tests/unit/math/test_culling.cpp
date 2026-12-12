@@ -2,6 +2,7 @@
 #include "base/cpu/tier.hpp"
 #include "batch_tiers.hpp"
 #include "cogitar/math/culling.hpp"
+#include "cogitar/math/obb.hpp"
 #include "cogitar/math/projection.hpp"
 #include "cogitar/math/vecd.hpp"
 #include "hx/test/child.hpp"
@@ -281,6 +282,8 @@ Expected expected_of(const Frustum& frustum, const Scene& scene) {
         expected.min_max.push_back(classify(frustum, scene.boxes[i]));
         const Vec3 c = scene.centres[i], e = scene.extents[i];
         expected.centre.push_back(classify(frustum, Aabb{c - e, c + e}));
+        const Obb identity{c, e, quat_identity};
+        CHECK(classify(frustum, identity) == classify(frustum, enclosing_aabb(identity)));
     }
     return expected;
 }
