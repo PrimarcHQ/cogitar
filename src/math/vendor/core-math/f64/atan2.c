@@ -466,9 +466,7 @@ static double HX_NOINLINE as_atan2_special(double y0, double x0){
   return 0;
 }
 
-double cr_atan2 (double y0, double x0){
-  static const double asgn[2] = {0.0, -0.0};
-  static const double T2[] = {
+static const double T2[] = {
     0x0p+0, 0x1p-6, 0x1p-5, 0x1.8p-5, 0x1p-4, 0x1.4p-4, 0x1.8p-4, 0x1.cp-4,
     0x1p-3, 0x1.2p-3, 0x1.4p-3, 0x1.6p-3, 0x1.8p-3, 0x1.ap-3, 0x1.cp-3, 0x1.ep-3,
     0x1p-2, 0x1.1p-2, 0x1.2p-2, 0x1.3p-2, 0x1.4p-2, 0x1.5p-2, 0x1.6p-2, 0x1.7p-2,
@@ -477,7 +475,7 @@ double cr_atan2 (double y0, double x0){
     0x1.4p-1, 0x1.48p-1, 0x1.5p-1, 0x1.58p-1, 0x1.6p-1, 0x1.68p-1, 0x1.7p-1, 0x1.78p-1,
     0x1.8p-1, 0x1.88p-1, 0x1.9p-1, 0x1.98p-1, 0x1.ap-1, 0x1.a8p-1, 0x1.bp-1, 0x1.b8p-1,
     0x1.cp-1, 0x1.c8p-1, 0x1.dp-1, 0x1.d8p-1, 0x1.ep-1, 0x1.e8p-1, 0x1.fp-1, 0x1.f8p-1, 0x1p+0};
-  static const double f2[][2] = {
+const double cogitar_core_math_atan2_f2[65][2] = {
     {0x0p+0, 0x0p+0}, {-0x1.95220c39d4dffp-53, 0x1.fff555bbb73p-7},
     {0x1.2542779d776dep-53, 0x1.ffd55bba976p-6}, {-0x1.6061bbe3de53cp-53, 0x1.7fb818430da4p-5},
     {-0x1.639269b0da47ep-53, 0x1.ff55bb72cfep-5}, {-0x1.4a7663af440f7p-55, 0x1.3f59f0e7c55ap-4},
@@ -511,6 +509,9 @@ double cr_atan2 (double y0, double x0){
     {0x1.90227758b11bap-54, 0x1.819d0b7158a4cp-1}, {0x1.16b66e7fc8b8cp-53, 0x1.85d69576cc2c4p-1},
     {-0x1.55b9a5e177a1bp-55, 0x1.89ff5ff57f1f8p-1}, {0x1.c27cfaa9f7a14p-53, 0x1.8e17aa99cc05cp-1},
     {0x1.1a62633145c07p-55, 0x1.921fb54442d18p-1}};
+
+double cr_atan2 (double y0, double x0){
+  static const double asgn[2] = {0.0, -0.0};
   static const double O[8][2] = {
     {0,0}, {0x1.921fb54442d18p+0,0x1.1a62633145c07p-54},
     {0,0}, {-0x1.921fb54442d18p+0,-0x1.1a62633145c07p-54},
@@ -532,8 +533,8 @@ double cr_atan2 (double y0, double x0){
   u64 kw = sx<<2|sy<<1|GT;
   d64u64 jj = {.f = y/x + (2 + 1/128.)};
   i64 jt = ((jj.u>>(52-7))&127);
-  double fh = f2[jt][1]*copysign(1,sgn.f);
-  double fl = f2[jt][0]*copysign(1,sgn.f);
+  double fh = cogitar_core_math_atan2_f2[jt][1]*copysign(1,sgn.f);
+  double fl = cogitar_core_math_atan2_f2[jt][0]*copysign(1,sgn.f);
   fh += O[kw][0];
   fl += O[kw][1];
   if(HX_EXPECT(x<0x1p-920, 0)){x *= 0x1p920; y *= 0x1p920;}

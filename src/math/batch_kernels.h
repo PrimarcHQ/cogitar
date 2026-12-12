@@ -92,6 +92,7 @@ extern const double cogitar_core_math_tan_sc[256][3];
 extern const double cogitar_core_math_asin_cc[33][8];
 extern const double cogitar_core_math_atan_a[129][2];
 extern const uint16_t cogitar_core_math_atan_c[31][3];
+extern const double cogitar_core_math_atan2_f2[65][2];
 extern const double cogitar_core_math_powf_ix[33];
 extern const double cogitar_core_math_powf_lix[33][2];
 extern const double cogitar_core_math_powf_tb[16];

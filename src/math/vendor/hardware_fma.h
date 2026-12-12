@@ -70,6 +70,7 @@ static __forceinline float cogitar_hardware_fmaf(float x, float y, float z) {
 #define cogitar_core_math_asin_cc cogitar_fma_core_math_asin_cc
 #define cogitar_core_math_atan_a cogitar_fma_core_math_atan_a
 #define cogitar_core_math_atan_c cogitar_fma_core_math_atan_c
+#define cogitar_core_math_atan2_f2 cogitar_fma_core_math_atan2_f2
 #define cogitar_core_math_powf_ix cogitar_fma_core_math_powf_ix
 #define cogitar_core_math_powf_lix cogitar_fma_core_math_powf_lix
 #define cogitar_core_math_powf_tb cogitar_fma_core_math_powf_tb

@@ -606,6 +606,44 @@ static inline vd tan_f64_core(vd x, vm *slow) {
     return left;
 }
 
+// CORE-MATH cr_atan2's first interval. Extreme scales, exponent gaps, axes and
+// ambiguous roundings stay with the scalar kernel, including both refinement stages.
+static inline vd atan2_f64_core(vd y0, vd x0, vu y_bits, vu x_bits, vm *slow) {
+    const vd ax = d_abs(x0), ay = d_abs(y0);
+    const vm swap = d_lt(ax, ay);
+    const vd large = d_select(swap, ay, ax), small = d_select(swap, ax, ay);
+    const vm valid = m_and(in_range(large, 0x1p-450, 0x1p450),
+                           d_ge(small, d_mul(large, d_splat(0x1p-52))));
+    // Clamp before division so the table index is always in [0,64], even for 0/0.
+    const vd x = d_select(valid, large, d_splat(1.0));
+    const vd y = d_select(valid, small, d_splat(0.0));
+    const vd jj = d_add(d_div(y, x), d_splat(2.0 + 0x1p-7));
+    const vu j = u_and(u_shr(as_u(jj), 45), u_splat(127));
+    const vd t = d_mul(small_int_to_double(j), d_splat(0x1p-6));
+    const vd num = d_fma(d_neg(t), x, y), den = d_fma(t, y, x);
+    const vd ratio = d_div(num, den);
+    const vu sign_bit = u_splat(1ull << 63);
+    const vu sign = u_xor(u_and(u_xor(x_bits, y_bits), sign_bit),
+                          as_u(select_constant(swap, -0.0, 0.0)));
+    // The quadrant offset is +/-pi/2 on swapped lanes and +/-pi or zero otherwise.
+    const vd factor = d_select(swap, d_splat(1.0), select_constant(d_lt(x0, d_splat(0)), 2, 0));
+    const vd quadrant = as_d(u_xor(as_u(factor), u_and(y_bits, sign_bit)));
+    const vu row = u_shl(j, 1);
+    const vd hi = d_gather(&cogitar_core_math_atan2_f2[0][1], row);
+    const vd lo = d_gather(&cogitar_core_math_atan2_f2[0][0], row);
+    const vd fh = d_add(as_d(u_xor(as_u(hi), sign)), d_mul(quadrant, d_splat(0x1.921fb54442d18p+0)));
+    const vd fl = d_add(as_d(u_xor(as_u(lo), sign)), d_mul(quadrant, d_splat(0x1.1a62633145c07p-54)));
+    const vd z = as_d(u_xor(as_u(ratio), sign)), z2 = d_mul(z, z);
+    const vd p = d_add(d_splat(0x1.999999860e1cap-3), d_mul(z2, d_splat(-0x1.248ad469844a1p-3)));
+    const vd dz = d_mul(d_mul(z, z2), d_add(d_splat(-0x1.55555555554d2p-2), d_mul(z2, p)));
+    const vd eps = d_add(d_mul(d_abs(z), d_splat(0x1.051p-51)), d_splat(0x1p-90));
+    const DoubleDouble r = quick_two_sum(fh, z);
+    const vd rl = d_add(d_add(fl, dz), r.l);
+    const vd lb = d_add(r.h, d_sub(rl, eps)), ub = d_add(r.h, d_add(rl, eps));
+    *slow = m_or(m_not(valid), d_ne(lb, ub));
+    return ub;
+}
+
 /* binary32 pow from CORE-MATH: log2 by table and polynomial, then exp2, all in binary64. */
 
 static inline vd pow_f32_core(vd x, vd y, vu x_bits, vu y_bits, vm *slow) {
@@ -969,7 +1007,7 @@ static void scalar_run_f64(const double *in, double *out, size_t count, double (
         for (size_t i = 0; i < count; ++i) out[i] = cogitar_scalar_##name##_f32(a[i], b[i]);  \
     }
 
-// binary64 atan2 and pow have no SIMD path, so each lane is the scalar function.
+// Binary64 pairs without an applicable SIMD kernel use the scalar function.
 #define BATCH2_F64_SCALAR(name)                                                              \
     BATCH_TARGET void BATCH_NAME(name##_f64)(const double *a, const double *b, double *out,  \
                                              size_t count) {                                 \
@@ -998,9 +1036,9 @@ BATCH_F32(atan)
 BATCH2_F32(atan2)
 BATCH_F64(exp)
 BATCH_F64(log)
-BATCH2_F64_SCALAR(atan2)
 BATCH2_F64_SCALAR(pow)
 #if BATCH_HAS_FMA
+BATCH2_F64(atan2)
 BATCH_F64(sin)
 BATCH_F64(cos)
 BATCH_F64(tan)
@@ -1009,6 +1047,7 @@ BATCH_F64(acos)
 BATCH_F64(atan)
 BATCH2_F32(pow)
 #else
+BATCH2_F64_SCALAR(atan2)
 BATCH_F64_SCALAR(sin)
 BATCH_F64_SCALAR(cos)
 BATCH_F64_SCALAR(tan)
