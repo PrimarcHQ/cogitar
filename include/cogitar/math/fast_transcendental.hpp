@@ -11,7 +11,9 @@
 #ifdef __FAST_MATH__
 #error "Cogitar fast f32 requires fast-math off; use COGITAR_FAST_F32_OUT_OF_LINE to opt out."
 #endif
-#ifdef __has_builtin
+#if defined(__clang__) && defined(HX_CPU_X86)
+#define HX_FAST_F32_USE_INLINE
+#elif defined(__has_builtin)
 #if __has_builtin(__builtin_assoc_barrier)
 #define HX_FAST_F32_USE_INLINE
 #endif
@@ -20,7 +22,7 @@
 
 #ifdef HX_FAST_F32_USE_INLINE
 #include "cogitar/math/detail/fast_f32_scalar.h"
-#define HX_FAST_F32_INLINE inline
+#define HX_FAST_F32_INLINE HX_FORCE_INLINE
 #include "cogitar/math/detail/fast_f32_polynomials.inc"
 #undef HX_FAST_F32_INLINE
 #endif
@@ -49,43 +51,43 @@ namespace hx::math::fast {
 // pow keeps ordinary NaN, infinity and signed-zero rules, including pow(x, ±0) = 1.
 #ifdef HX_FAST_F32_USE_INLINE
 #undef HX_FAST_F32_USE_INLINE
-[[nodiscard]] inline f32 sin(f32 x) noexcept {
+[[nodiscard]] HX_FORCE_INLINE f32 sin(f32 x) noexcept {
     return f32_detail::valid_sin(x) ? f32_detail::eval_sin(x) : math::sin(x);
 }
 
-[[nodiscard]] inline f32 cos(f32 x) noexcept {
+[[nodiscard]] HX_FORCE_INLINE f32 cos(f32 x) noexcept {
     return f32_detail::valid_cos(x) ? f32_detail::eval_cos(x) : math::cos(x);
 }
 
-[[nodiscard]] inline f32 tan(f32 x) noexcept {
+[[nodiscard]] HX_FORCE_INLINE f32 tan(f32 x) noexcept {
     return f32_detail::valid_tan(x) ? f32_detail::eval_tan(x) : math::tan(x);
 }
 
-[[nodiscard]] inline f32 asin(f32 x) noexcept {
+[[nodiscard]] HX_FORCE_INLINE f32 asin(f32 x) noexcept {
     return f32_detail::valid_asin(x) ? f32_detail::eval_asin(x) : math::asin(x);
 }
 
-[[nodiscard]] inline f32 acos(f32 x) noexcept {
+[[nodiscard]] HX_FORCE_INLINE f32 acos(f32 x) noexcept {
     return f32_detail::valid_acos(x) ? f32_detail::eval_acos(x) : math::acos(x);
 }
 
-[[nodiscard]] inline f32 atan(f32 x) noexcept {
+[[nodiscard]] HX_FORCE_INLINE f32 atan(f32 x) noexcept {
     return f32_detail::valid_atan(x) ? f32_detail::eval_atan(x) : math::atan(x);
 }
 
-[[nodiscard]] inline f32 atan2(f32 y, f32 x) noexcept {
+[[nodiscard]] HX_FORCE_INLINE f32 atan2(f32 y, f32 x) noexcept {
     return f32_detail::valid_atan2(y, x) ? f32_detail::eval_atan2(y, x) : math::atan2(y, x);
 }
 
-[[nodiscard]] inline f32 exp(f32 x) noexcept {
+[[nodiscard]] HX_FORCE_INLINE f32 exp(f32 x) noexcept {
     return f32_detail::valid_exp(x) ? f32_detail::eval_exp(x) : math::exp(x);
 }
 
-[[nodiscard]] inline f32 log(f32 x) noexcept {
+[[nodiscard]] HX_FORCE_INLINE f32 log(f32 x) noexcept {
     return f32_detail::valid_log(x) ? f32_detail::eval_log(x) : math::log(x);
 }
 
-[[nodiscard]] inline f32 pow(f32 x, f32 y) noexcept {
+[[nodiscard]] HX_FORCE_INLINE f32 pow(f32 x, f32 y) noexcept {
     return f32_detail::valid_pow(x, y) ? f32_detail::eval_pow(x, y) : math::pow(x, y);
 }
 #else
