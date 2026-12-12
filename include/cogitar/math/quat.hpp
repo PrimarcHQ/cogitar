@@ -1,9 +1,10 @@
 #pragma once
 
+#include "cogitar/base/config.hpp"
 #include "cogitar/base/types.hpp"
 #include "cogitar/math/vec.hpp"
 
-#if (defined(__x86_64__) || defined(_M_X64)) && !defined(HX_SIMD_FORCE_SCALAR)
+#if defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
 #include <xmmintrin.h>
 #endif
 
@@ -35,7 +36,7 @@ namespace detail {
     return Quat{.x = x, .y = y, .z = z, .w = w};
 }
 
-#if (defined(__x86_64__) || defined(_M_X64)) && !defined(HX_SIMD_FORCE_SCALAR)
+#if defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
 [[nodiscard]] HX_FORCE_INLINE __m128 quat_term(__m128 a, __m128 b) noexcept {
     __m128 product = _mm_mul_ps(a, b);
 #if defined(__GNUC__) || defined(__clang__)
@@ -66,7 +67,7 @@ namespace detail {
 }
 
 [[nodiscard]] HX_FORCE_INLINE constexpr Quat operator*(Quat a, Quat b) noexcept {
-#if (defined(__x86_64__) || defined(_M_X64)) && !defined(HX_SIMD_FORCE_SCALAR)
+#if defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
     if !consteval {
         return detail::quat_product_x86(a, b);
     }
