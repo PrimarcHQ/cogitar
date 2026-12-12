@@ -550,7 +550,7 @@ static inline vd tan_f64_core(vd x, vm *slow) {
     red.l = d_fma(d_splat(-0x1.6b01ec5417056p-57), ax, red.l);
     const vd octant = d_floor(d_mul(red.h, d_splat(0x1p11)));
     red.h = d_fma(octant, d_splat(-0x1p-11), red.h);
-    // Above 2 pi the scalar kernel uses a wide integer reduction. Up to 256, CH*x < 41,
+    // As in the scalar short reduction, up to 256, CH*x < 41,
     // so its exact residual is <= 2^-48 and |CL*x| < 2^-48. Rounding their sum and
     // truncating 1/(2*pi) (error < 2^-110.523 in tan.c) cost < 2^-99 turns together.
     // Stay 2^-23 turns from either cell edge: neither folding nor the table correction
