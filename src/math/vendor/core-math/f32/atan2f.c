@@ -120,7 +120,7 @@ float cr_atan2f(float y, float x){
   static const double offl[] = {0.0f, pi2l, 0x1.1a62633145c07p-53, pi2l, -0.0f, -pi2l,
                                 -0x1.1a62633145c07p-53, -pi2l};
 #else
-  static const double offl[] = {0.0f, pi2l, 2 * pi2l, pi2l, -0.0f, -pi2l, -2 * pi2l, -pi2l};
+  static const double offl[] = {0.0f, pi2l, 2*pi2l, pi2l, -0.0f, -pi2l, -2*pi2l, -pi2l};
 #endif
   static const double sgn[] = {1,-1};
   b32u32_u tx = {.f = x}, ty = {.f = y};

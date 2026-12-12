@@ -714,6 +714,7 @@ const double _LOG_INV[182][2] = {
 /* For 0 <= i < 64, T1[i] = (h,l) such that h+l is the best double-double
    approximation of 2^(i/64). The approximation error is bounded as follows:
    |h + l - 2^(i/64)| < 2^-107. */
+/* T1 and T2 have external linkage, so pow.c must be this header's only includer. */
 #define T1 cogitar_core_math_pow_t1
 const double T1[][2] = {
     {              0x1p+0,                 0x0p+0},
