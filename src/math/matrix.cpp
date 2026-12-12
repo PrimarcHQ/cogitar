@@ -346,6 +346,54 @@ HX_FORCE_INLINE Cofactors<V> cofactors_of(V c0, V c1, V c2, V c3) noexcept {
 }
 
 template <class V, class M>
+HX_FORCE_INLINE auto checked_determinant(const M& m) noexcept {
+    using Vec = std::remove_cvref_t<decltype(m.columns[0])>;
+    if constexpr (std::is_same_v<V, Vec>) {
+        return determinant(m);
+    } else {
+        // Interleave the top and bottom minors (s_i,c_i,s_j,c_j). A column times its
+        // neighbour-swapped partner supplies both products of each 2x2 determinant.
+        const auto pair = [](V a, V b) {
+            return sub(even_lanes(a, b), odd_lanes(a, b));
+        };
+        const V a = std::bit_cast<V>(m.columns[0]);
+        const V b = std::bit_cast<V>(m.columns[1]);
+        const V c = std::bit_cast<V>(m.columns[2]);
+        const V d = swap_neighbours(std::bit_cast<V>(m.columns[3]));
+        const V first = pair(mul(a, swap_neighbours(b)), mul(a, swap_neighbours(c)));
+        const V middle = pair(mul(a, d), mul(b, swap_neighbours(c)));
+        const V last = pair(mul(b, d), mul(c, d));
+        const Vec outer = std::bit_cast<Vec>(mul(first, swap_neighbours(swap_halves(last))));
+        const Vec inner = std::bit_cast<Vec>(mul(middle, swap_neighbours(swap_halves(middle))));
+        // Same six products and left-to-right reduction as determinant_from_minors.
+        return outer.x - outer.z + inner.x + inner.y - outer.w + outer.y;
+    }
+}
+
+template <class V>
+HX_FORCE_INLINE bool all_zero(V value) noexcept {
+    return value.x == 0 && value.y == 0 && value.z == 0 && value.w == 0;
+}
+
+#if defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
+HX_FORCE_INLINE bool all_zero(NativeLanes value) noexcept {
+    return _mm_movemask_ps(_mm_cmpeq_ps(value, _mm_setzero_ps())) == 15;
+}
+
+HX_FORCE_INLINE bool all_zero(NativeDoubleLanes value) noexcept {
+    return _mm_movemask_pd(_mm_cmpeq_pd(_mm_add_pd(value.low, value.high), _mm_setzero_pd())) == 3;
+}
+#elif defined(HX_USE_NEON)
+HX_FORCE_INLINE bool all_zero(NativeLanes value) noexcept {
+    return vminvq_u32(vceqzq_f32(value)) != 0;
+}
+
+HX_FORCE_INLINE bool all_zero(NativeDoubleLanes value) noexcept {
+    return vaddvq_f64(vaddq_f64(value.low, value.high)) == 0;
+}
+#endif
+
+template <class V, class M>
 HX_FORCE_INLINE M inverse_with(const M& m) noexcept {
     using Vec = std::remove_cvref_t<decltype(m.columns[0])>;
     using F = decltype(Vec::x);
@@ -356,10 +404,9 @@ HX_FORCE_INLINE M inverse_with(const M& m) noexcept {
     const F det = (terms.x + terms.y) + (terms.z + terms.w);
     // The cofactor order rounds differently from determinant(m), so a singular matrix whose
     // determinant cancels to zero there can leave det non-zero here. Checking determinant(m)
-    // rejects exactly the matrices it calls singular, and its scalar chain runs beside the SIMD
-    // one. Every input feeds it through products and sums, which keep Inf and NaN, so a finite
-    // value also proves the input finite.
-    const F checked_det = determinant(m);
+    // rejects exactly the matrices it calls singular. Every input feeds it through products
+    // and sums, which keep Inf and NaN, so a finite value also proves the input finite.
+    const F checked_det = checked_determinant<V>(m);
     HX_ASSERT(std::isfinite(checked_det));
     HX_ASSERT(checked_det != F{0});
     const F reciprocal = F{1} / det;
@@ -370,9 +417,9 @@ HX_FORCE_INLINE M inverse_with(const M& m) noexcept {
         columns[index] = mul(k.minors[index], scale);
     }
     // x - x is zero only when x is finite, so one sum checks all sixteen results.
-    HX_ASSERT(is_finite(std::bit_cast<Vec>(
+    HX_ASSERT(all_zero(
         add(add(sub(columns[0], columns[0]), sub(columns[1], columns[1])),
-            add(sub(columns[2], columns[2]), sub(columns[3], columns[3]))))));
+            add(sub(columns[2], columns[2]), sub(columns[3], columns[3])))));
     return std::bit_cast<M>(columns);
 }
 
