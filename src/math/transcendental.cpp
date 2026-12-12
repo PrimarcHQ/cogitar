@@ -26,7 +26,7 @@ f64 canonical_nan(f64 value) noexcept {
 }
 
 f32 sin(f32 x) noexcept {
-    return canonical_nan(HX_SCALAR_KERNEL(sin_f32)(x));
+    return HX_SCALAR_KERNEL(sin_f32)(x);
 }
 
 f64 sin(f64 x) noexcept {
@@ -34,7 +34,7 @@ f64 sin(f64 x) noexcept {
 }
 
 f32 cos(f32 x) noexcept {
-    return canonical_nan(HX_SCALAR_KERNEL(cos_f32)(x));
+    return HX_SCALAR_KERNEL(cos_f32)(x);
 }
 
 f64 cos(f64 x) noexcept {
@@ -46,7 +46,7 @@ f32 tan(f32 x) noexcept {
 }
 
 f64 tan(f64 x) noexcept {
-    return canonical_nan(HX_SCALAR_KERNEL(tan_f64)(x));
+    return HX_SCALAR_KERNEL(tan_f64)(x);
 }
 
 f32 exp(f32 x) noexcept {

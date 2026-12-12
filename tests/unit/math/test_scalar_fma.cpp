@@ -313,6 +313,29 @@ void check_witnesses(const std::array<Witness<Word>, Count>& witnesses) {
 
 }
 
+// A payload leak can escape numerical comparisons and still change a replay.
+TEST_CASE("scalar_trig_and_power_discard_nan_sign_and_payload") {
+    const cpu::ScopedFpExceptionMask exceptions;
+    constexpr u32 quiet32 = 0x7fc00000u;
+    constexpr u64 quiet64 = 0x7ff8000000000000ull;
+    for (const f32 x : {std::bit_cast<f32>(0xffc12345u), std::bit_cast<f32>(0x7f800001u),
+                        -std::numeric_limits<f32>::infinity()}) {
+        CHECK(std::bit_cast<u32>(math::sin(x)) == quiet32);
+        CHECK(std::bit_cast<u32>(math::cos(x)) == quiet32);
+        CHECK(std::bit_cast<u32>(math::asin(x)) == quiet32);
+        CHECK(std::bit_cast<u32>(math::acos(x)) == quiet32);
+    }
+    for (const f64 x : {std::bit_cast<f64>(0xfff8123456789abcull),
+                        std::bit_cast<f64>(0x7ff0000000000001ull)}) {
+        CHECK(std::bit_cast<u64>(math::tan(x)) == quiet64);
+        CHECK(std::bit_cast<u64>(math::atan2(x, 2.0)) == quiet64);
+        CHECK(std::bit_cast<u64>(math::atan2(2.0, x)) == quiet64);
+        CHECK(std::bit_cast<u64>(math::pow(x, 2.0)) == quiet64);
+        CHECK(std::bit_cast<u64>(math::pow(2.0, x)) == quiet64);
+    }
+    CHECK(std::bit_cast<u64>(math::tan(std::numeric_limits<f64>::infinity())) == quiet64);
+}
+
 TEST_CASE("scalar_fma_copy_returns_the_baseline_bits_for_every_kernel") {
     const ScalarKernels* baseline = math::detail::scalar_kernels(false);
     const ScalarKernels* fused = math::detail::scalar_kernels(true);

@@ -79,6 +79,8 @@ SOFTWARE.
 
 HX_FENV_ACCESS()
 
+#include "../canonical_nan.h"
+
 // Warning: clang also defines __GNUC__
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC diagnostic ignored "-Wunknown-pragmas"
@@ -1568,7 +1570,7 @@ double cr_pow (double x, double y) {
 
          Returning x+x has the double effect to quiet the signaling bit
          and to raise the invalid exception if x=sNaN. */
-      return x + x;
+      return cogitar_nan64(x + x);
     }
 
     if (core_math_isnan(y)) {
@@ -1577,7 +1579,7 @@ double cr_pow (double x, double y) {
         return 1.0;
 
       // pow(x, sNaN) = qNaN (see above)
-      return y + y;
+      return cogitar_nan64(y + y);
     }
 
     switch (_x.u) {
@@ -1741,7 +1743,7 @@ double cr_pow (double x, double y) {
       errno = EDOM;
 #endif
       feraiseexcept(FE_INVALID);
-      return NAN;
+      return cogitar_nan64(NAN);
     }
 
     static const double cs[] = {1.0, -1.0};

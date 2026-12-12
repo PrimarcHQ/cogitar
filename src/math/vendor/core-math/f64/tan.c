@@ -41,6 +41,8 @@ SOFTWARE.
 
 HX_FENV_ACCESS()
 
+#include "../canonical_nan.h"
+
 /******************** code copied from dint.h and pow.[ch] *******************/
 
 #include "../wide_uint.h"
@@ -2235,9 +2237,9 @@ cr_tan (double x)
 #ifdef CORE_MATH_SUPPORT_ERRNO
       errno = EDOM;
 #endif
-      return x - x; // raises invalid
+      return cogitar_nan64(x - x); // raises invalid
     }
-    return x + x; // NaN
+    return cogitar_nan64(x + x); // NaN
   }
   
   /* now x is a regular number */

@@ -16,12 +16,7 @@
 namespace hx::math {
 namespace {
 
-constexpr f64 canonical_nan = std::bit_cast<f64>(u64{0x7ff8000000000000});
 constexpr f32 canonical_nan_f32 = std::bit_cast<f32>(u32{0x7fc00000});
-
-[[nodiscard]] f64 canonical_nan_f64(f64 value) noexcept {
-    return std::isnan(value) ? canonical_nan : value;
-}
 
 [[nodiscard]] f32 canonical_nan_float(f32 value) noexcept {
     return std::isnan(value) ? canonical_nan_f32 : value;
@@ -50,7 +45,7 @@ void pow_spans(std::span<const Float> x, std::span<const Float> y, std::span<Flo
 } // namespace
 
 f64 pow(f64 x, f64 y) noexcept {
-    return canonical_nan_f64(HX_SCALAR_KERNEL(pow_f64)(x, y));
+    return HX_SCALAR_KERNEL(pow_f64)(x, y);
 }
 
 f32 pow(f32 x, f32 y) noexcept {
