@@ -1,8 +1,8 @@
 /* Array forms of sin, cos, tan, exp, log, asin, acos, atan, atan2 and pow, written once over a
 per-ISA vector layer.
 
-Each fast path repeats the scalar function's own operations in the same order, so a lane
-it accepts rounds exactly as the scalar function would. Every other lane is recomputed by
+Each fast path repeats the scalar function's operations or proves the same rounding
+with an error bound (binary64 tan). Every other lane is recomputed by
 the scalar function. The algorithms and constants come from CORE-MATH
 (Copyright (c) 2022-2026 Alexei Sibidanov and Paul Zimmermann, MIT) and Arm Optimized
 Routines (Copyright (c) 2018-2023 Arm Limited, MIT); see THIRD_PARTY_NOTICES.md.
@@ -496,7 +496,7 @@ static inline vd cos_f64_core(vd x, vm *slow) {
     return sincos_finish(ch_sum, fl, sbit, special, slow);
 }
 
-/* binary64 tan from CORE-MATH, for |x| <= 2 pi where its reduction is a short product. */
+/* binary64 tan from CORE-MATH, with a guarded extension of the short reduction. */
 
 typedef struct {
     vd h, l;
@@ -545,11 +545,19 @@ static inline DoubleDouble divide_dd(DoubleDouble b, DoubleDouble a) {
 static inline vd tan_f64_core(vd x, vm *slow) {
     const vd ax = d_abs(x);
     vm special = m_not(m_and(d_lt(d_splat(0x1.d12ed0af1a27ep-27), ax),
-                             d_le(ax, d_splat(0x1.921fb54442d17p+2))));
+                             d_le(ax, d_splat(0x1p8))));
     DoubleDouble red = exact_mul(d_splat(0x1.45f306dc9c883p-3), ax);
     red.l = d_fma(d_splat(-0x1.6b01ec5417056p-57), ax, red.l);
     const vd octant = d_floor(d_mul(red.h, d_splat(0x1p11)));
     red.h = d_fma(octant, d_splat(-0x1p-11), red.h);
+    // Above 2 pi the scalar kernel uses a wide integer reduction. Up to 256, CH*x < 41,
+    // so its exact residual is <= 2^-48 and |CL*x| < 2^-48. Rounding their sum and
+    // truncating 1/(2*pi) (error < 2^-110.523 in tan.c) cost < 2^-99 turns together.
+    // Stay 2^-23 turns from either cell edge: neither folding nor the table correction
+    // (< 2^-24) can lose the low word. Both sin and cos exceed 2^-22 in magnitude,
+    // so the reduction contributes < 2*pi*2^-77 relative, below tan_fast's 2^-67.814.
+    const vm interior = in_range(red.h, 0x1p-23, 0x1p-11 - 0x1p-23);
+    special = m_or(special, m_and(d_lt(d_splat(0x1.921fb54442d17p+2), ax), m_not(interior)));
     vu i = u_and(integer_bits(octant), u_splat(0x3ff));
     const vu half = u_shr(i, 9);
     vu is_tan = u_xor(half, u_splat(1));

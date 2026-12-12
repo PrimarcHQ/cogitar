@@ -122,6 +122,30 @@ TEST_CASE("batch_tan_matches_scalar_on_pseudo_random_inputs_in_every_lane") {
     }
 }
 
+// Mixed lanes straddle poles, reduction cells and the short-product cutoff on both sides.
+TEST_CASE("tan_span_tracks_scalar_across_many_turns") {
+    std::array<f64, 67> values{}, out{};
+    const auto check = [&] {
+        math::tan(values, out);
+        for (usize i = 0; i < out.size(); ++i) {
+            REQUIRE(std::bit_cast<u64>(out[i]) == std::bit_cast<u64>(math::tan(values[i])));
+        }
+    };
+    for (int k = -82; k <= 82; ++k) {
+        const f64 pole_or_zero = static_cast<f64>(k) * 0x1.921fb54442d18p+0;
+        for (usize i = 0; i < 64; ++i) {
+            const f64 cell = pole_or_zero + (static_cast<int>(i / 8) - 4) * 0x1.921fb54442d18p-9;
+            constexpr f64 offsets[] = {0, 0x1p-23, -0x1p-23, 0x1p-15};
+            const f64 x = cell + offsets[i % 4] * 0x1.921fb54442d18p+2;
+            values[i] = std::nextafter(x, x + (i % 8 < 4 ? 1.0 : -1.0));
+        }
+        values[64] = 256.0;
+        values[65] = std::nextafter(-256.0, -257.0);
+        values[66] = pole_or_zero;
+        check();
+    }
+}
+
 TEST_CASE("tan_scalar_versus_batch_throughput_reports_only") {
     std::array<f32, 4096> inputs{};
     MathRandom random(0xA5u);
