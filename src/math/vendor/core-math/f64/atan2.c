@@ -525,7 +525,8 @@ double cr_atan2 (double y0, double x0){
   u64 aix = ix.u & MASK;
   if(HX_EXPECT( aix==0 || aix>=0x7ffull<<52, 0)) return as_atan2_special(y0,x0);
   double ax = fabs(x0), ay = fabs(y0);
-  double x = fmax(ax, ay), y = fmin(ax, ay);
+  // Both magnitudes are finite and nonzero, so ties have identical bits.
+  double x = ax > ay ? ax : ay, y = ax < ay ? ax : ay;
   u64 sy = iy.u>>63, sx = ix.u>>63;
   u64 GT = aix<aiy;
   u64 dxy = (aix-aiy)^-GT;
