@@ -19,6 +19,7 @@ The exact limits are in the [release notes](CHANGELOG.md).
 ## What's in it
 
 - f32 and f64 vectors, 4×4 and affine 3×4 matrices, quaternions and transforms
+- [Packed integer vectors, grid arithmetic and lane masks](docs/integer-vectors.md)
 - Reversed-Z cameras for Vulkan and Metal, and origin rebasing for large worlds
 - Geometry: ray and overlap tests, a dynamic AABB tree, 3D convex hulls, triangulation
 - Batch transforms, skinning and frustum culling
