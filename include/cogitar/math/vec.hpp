@@ -6,6 +6,10 @@
 #include <cmath>
 #include <type_traits>
 
+#if (defined(__x86_64__) || defined(_M_X64)) && !defined(HX_SIMD_FORCE_SCALAR)
+#include <xmmintrin.h>
+#endif
+
 namespace hx::math {
 
 struct Vec2 {
@@ -156,6 +160,14 @@ template <FloatVector V>
     const f32 length_value = length(a);
     HX_ASSERT(std::isfinite(length_value));
     HX_ASSERT(length_value > 0.0f);
+#if (defined(__x86_64__) || defined(_M_X64)) && !defined(HX_SIMD_FORCE_SCALAR)
+    if constexpr (std::is_same_v<V, Vec3>) {
+        // A single packed divide retains the three quotients, unlike a shared reciprocal.
+        const auto xyz = _mm_setr_ps(a.x, a.y, a.z, 0.0f);
+        const auto result = HX_BIT_CAST(Vec4, _mm_div_ps(xyz, _mm_set1_ps(length_value)));
+        return {result.x, result.y, result.z};
+    }
+#endif
     return a / length_value;
 }
 

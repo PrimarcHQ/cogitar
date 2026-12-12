@@ -137,6 +137,18 @@ TEST_CASE("cross_is_orthogonal_to_its_operands_within_1e-5_relative_for_random_v
     }
 }
 
+// A reciprocal followed by multiplication can round differently from division.
+TEST_CASE("vec3_normalize_keeps_quotient_bits_including_signed_zero") {
+    using Bits = std::array<u32, 3>;
+    hx::test::MathRandom random(0x2291ba1u);
+    for (int i = 0; i < 10000; ++i) {
+        Vec3 v = random_vec3(random, 20.0f);
+        if (i % 2) v.z = -0.0f;
+        const f32 divisor = length(v);
+        CHECK(std::bit_cast<Bits>(normalize(v)) == std::bit_cast<Bits>(v / divisor));
+    }
+}
+
 TEST_CASE("vec4_normalize_uses_per_lane_division_not_a_shared_reciprocal") {
     using Words = std::array<u32, 4>;
     const Vec4 input{std::bit_cast<f32>(0xbf1d406eu), std::bit_cast<f32>(0x3f800000u),
