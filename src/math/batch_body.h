@@ -644,6 +644,93 @@ static inline vd atan2_f64_core(vd y0, vd x0, vu y_bits, vu x_bits, vm *slow) {
     return ub;
 }
 
+/* Phase 1 of CORE-MATH binary64 pow (Copyright (c) 2022-2025 CERN and Inria,
+   MIT; see THIRD_PARTY_NOTICES.md). Keep the scalar grouping, including explicit FMAs. */
+
+static inline DoubleDouble pow_product(DoubleDouble a, DoubleDouble b) {
+    DoubleDouble p = exact_mul(a.h, b.h);
+    p.l = d_fma(a.h, b.l, d_fma(a.l, b.h, p.l));
+    return p;
+}
+
+static inline DoubleDouble pow_log(vu bits, vm *slow) {
+    const vu mantissa = u_and(bits, u_splat((1ull << 52) - 1));
+    const vd norm = as_d(u_or(mantissa, u_splat(0x3ffull << 52)));
+    const vm upper = d_ge(norm, d_splat(0x1.6a09e667f3bcdp+0));
+    const vd t = d_mul(norm, select_constant(upper, 0.5, 1.0));
+    const vd e = d_sub(small_int_to_double(u_shr(bits, 52)), select_constant(upper, 1022, 1023));
+    // Normalising from the fraction bits alone bounds the index even on a rejected lane.
+    const vu i = u_and(integer_bits(d_floor(d_mul(t, d_splat(256.0)))), u_splat(511));
+    const vu index = u_sub(i, u_splat(181));
+    const vu row = u_shl(index, 1);
+    const vd z = d_fma(d_gather(cogitar_core_math_pow_inverse, index), t, d_splat(-1.0));
+    const vd th = d_fma(e, d_splat(0x1.62e42fefa38p-1),
+                        d_gather(&cogitar_core_math_pow_log_inv[0][0], row));
+    const vd tl = d_fma(e, d_splat(0x1.ef35793c7673p-45),
+                        d_gather(&cogitar_core_math_pow_log_inv[0][1], row));
+    const double *p = cogitar_core_math_pow_p1;
+    const DoubleDouble square = exact_mul(z, z);
+    const vd high = d_fma(d_splat(p[5]), z, d_splat(p[4]));
+    const vd mid = d_fma(d_splat(p[3]), z, d_splat(p[2]));
+    const vd low = d_fma(d_splat(p[1]), z, d_splat(p[0]));
+    const vd poly = d_fma(d_fma(high, square.h, mid), square.h, low);
+    const vd ph = d_mul(d_splat(-0.5), square.h);
+    const vd pl = d_fma(d_mul(poly, square.h), z, d_mul(d_splat(-0.5), square.l));
+    const DoubleDouble sum = quick_two_sum(th, z);
+    DoubleDouble log = quick_two_sum(sum.h, ph);
+    log.l = d_add(log.l, d_add(d_add(sum.l, tl), pl));
+    // Scalar log_1 renormalises and widens its interval on cancellation; defer those lanes.
+    *slow = d_lt(d_mul(d_abs(log.h), d_splat(0x1p-24)), d_abs(log.l));
+    return log;
+}
+
+static inline DoubleDouble pow_exp(DoubleDouble r) {
+    const vd k = d_roundeven(d_mul(r.h, d_splat(0x1.71547652b82fep+12)));
+    const vd zh = d_fma(d_splat(-0x1.62e42fefa39efp-13), k, r.h);
+    const vd zl = d_fma(d_splat(-0x1.abc9e3b39803fp-68), k, r.l);
+    const vd z = d_add(zh, zl);
+    const double *q = cogitar_core_math_pow_q1;
+    vd p = d_fma(d_splat(q[4]), z, d_splat(q[3]));
+    p = d_fma(p, z, d_splat(q[2]));
+    p = d_fma(p, z, d_splat(q[1]));
+    const DoubleDouble term = exact_mul(z, p);
+    DoubleDouble poly = quick_two_sum(d_splat(q[0]), term.h);
+    poly.l = d_add(poly.l, term.l);
+
+    // Only the low 24 bits of k matter: two six-bit table indices followed by
+    // the signed scale exponent. The bias from integer_bits vanishes in the shift.
+    const vu bits = integer_bits(k);
+    const vu i1 = u_shl(u_and(bits, u_splat(63)), 1);
+    const vu i2 = u_shl(u_and(u_shr(bits, 6), u_splat(63)), 1);
+    const DoubleDouble a = {d_gather(&cogitar_core_math_pow_t2[0][0], i1),
+                            d_gather(&cogitar_core_math_pow_t2[0][1], i1)};
+    const DoubleDouble b = {d_gather(&cogitar_core_math_pow_t1[0][0], i2),
+                            d_gather(&cogitar_core_math_pow_t1[0][1], i2)};
+    const vd scale = as_d(u_shl(u_add(u_shr(bits, 12), u_splat(1023)), 52));
+    DoubleDouble result = pow_product(pow_product(a, b), poly);
+    result.h = d_mul(result.h, scale);
+    result.l = d_mul(result.l, scale);
+    return result;
+}
+
+static inline vd pow_f64_core(vd x, vd y, vu x_bits, vu y_bits, vm *slow) {
+    (void)y_bits;
+    const vm valid = m_and(in_range(x, 0x1p-512, 0x1p512), in_range(d_abs(y), 0x1p-100, 0x1p16));
+    const DoubleDouble log = pow_log(x_bits, slow);
+    const DoubleDouble r = scaled_mul(d_select(valid, y, d_splat(1.0)), log.h, log.l);
+    // Stay strictly inside exp_1's normal range; scalar handles special values, signs,
+    // very small products, overflow, underflow and every unresolved rounding.
+    const vm normal = in_range(d_abs(r.h), 0x1p-100, 512.0);
+    const DoubleDouble bounded = {d_select(normal, r.h, d_splat(0.0)),
+                                  d_select(normal, r.l, d_splat(0.0))};
+    const DoubleDouble result = pow_exp(bounded);
+    const vd err = d_splat(0x1.27p-64);
+    const vd lb = d_add(result.h, d_fma(err, d_neg(result.h), result.l));
+    const vd ub = d_add(result.h, d_fma(err, result.h, result.l));
+    *slow = m_or(*slow, m_or(m_not(m_and(valid, normal)), d_ne(lb, ub)));
+    return ub;
+}
+
 /* binary32 pow from CORE-MATH: log2 by table and polynomial, then exp2, all in binary64. */
 
 static inline vd pow_f32_core(vd x, vd y, vu x_bits, vu y_bits, vm *slow) {
@@ -1036,8 +1123,8 @@ BATCH_F32(atan)
 BATCH2_F32(atan2)
 BATCH_F64(exp)
 BATCH_F64(log)
-BATCH2_F64_SCALAR(pow)
 #if BATCH_HAS_FMA
+BATCH2_F64(pow)
 BATCH2_F64(atan2)
 BATCH_F64(sin)
 BATCH_F64(cos)
@@ -1047,6 +1134,7 @@ BATCH_F64(acos)
 BATCH_F64(atan)
 BATCH2_F32(pow)
 #else
+BATCH2_F64_SCALAR(pow)
 BATCH2_F64_SCALAR(atan2)
 BATCH_F64_SCALAR(sin)
 BATCH_F64_SCALAR(cos)
