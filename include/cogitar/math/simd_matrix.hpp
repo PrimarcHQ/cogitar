@@ -81,27 +81,7 @@ namespace matrix_detail {
 }
 
 [[nodiscard]] HX_FORCE_INLINE math::Quat multiply(math::Quat a, math::Quat b) noexcept {
-#if defined(HX_USE_SSE4_2)
-    const auto l = HX_BIT_CAST(__m128, a);
-    const auto r = HX_BIT_CAST(__m128, b);
-    constexpr i32 sign = static_cast<i32>(0x8000'0000u);
-    // Keep the left-to-right order to match scalar rounding.
-    const auto w = _mm_mul_ps(_mm_shuffle_ps(l, l, _MM_SHUFFLE(3, 3, 3, 3)), r);
-    const auto x = _mm_mul_ps(_mm_shuffle_ps(l, l, _MM_SHUFFLE(0, 0, 0, 0)),
-                              _mm_shuffle_ps(r, r, _MM_SHUFFLE(0, 1, 2, 3)));
-    const auto y = _mm_mul_ps(_mm_shuffle_ps(l, l, _MM_SHUFFLE(1, 1, 1, 1)),
-                              _mm_shuffle_ps(r, r, _MM_SHUFFLE(1, 0, 3, 2)));
-    const auto z = _mm_mul_ps(_mm_shuffle_ps(l, l, _MM_SHUFFLE(2, 2, 2, 2)),
-                              _mm_shuffle_ps(r, r, _MM_SHUFFLE(2, 3, 0, 1)));
-    const auto tx = _mm_add_ps(w, _mm_xor_ps(x, _mm_castsi128_ps(_mm_set_epi32(sign, 0, sign, 0))));
-    const auto ty =
-        _mm_add_ps(tx, _mm_xor_ps(y, _mm_castsi128_ps(_mm_set_epi32(sign, sign, 0, 0))));
-    return HX_BIT_CAST(
-        math::Quat,
-        _mm_add_ps(ty, _mm_xor_ps(z, _mm_castsi128_ps(_mm_set_epi32(sign, 0, 0, sign)))));
-#else
     return a * b;
-#endif
 }
 
 }
