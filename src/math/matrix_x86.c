@@ -6,6 +6,13 @@
 #include <string.h>
 
 // The C boundary keeps C++ inline definitions out of ISA-specific objects.
+#if HX_TARGET_LEVEL == 3
+#include "cogitar/math/detail/matrix_avx2.h"
+
+HX_TARGET("avx2,fma") void cogitar_matrix_v3_fused(void *out, const void *lhs, const void *rhs) {
+    matrix_avx2_fused(out, lhs, rhs);
+}
+#else
 #if HX_TARGET_LEVEL == 2
 typedef __m128 Packed;
 #define MATRIX cogitar_matrix_v2
@@ -13,14 +20,6 @@ typedef __m128 Packed;
 #define SPLAT(v, lane) _mm_shuffle_ps(v, v, _MM_SHUFFLE(lane, lane, lane, lane))
 #define MUL _mm_mul_ps
 #define ADD _mm_add_ps
-#elif HX_TARGET_LEVEL == 3
-typedef __m256 Packed;
-#define MATRIX_FUSED cogitar_matrix_v3_fused
-#define TARGET HX_TARGET("avx2,fma")
-#define SPLAT(v, lane) _mm256_permute_ps(v, _MM_SHUFFLE(lane, lane, lane, lane))
-#define MUL _mm256_mul_ps
-#define ADD _mm256_add_ps
-#define FMA _mm256_fmadd_ps
 #elif HX_TARGET_LEVEL == 4
 typedef __m512 Packed;
 #define MATRIX_FUSED cogitar_matrix_v4_fused
@@ -38,8 +37,6 @@ static inline Packed column(const void *matrix, size_t index) {
     memcpy(&value, (const unsigned char *)matrix + index * sizeof value, sizeof value);
 #if HX_TARGET_LEVEL == 4
     return _mm512_broadcast_f32x4(value);
-#elif HX_TARGET_LEVEL == 3
-    return _mm256_set_m128(value, value);
 #else
     return value;
 #endif
@@ -81,4 +78,5 @@ TARGET void MATRIX(void *out, const void *lhs, const void *rhs) {
 TARGET void MATRIX_FUSED(void *out, const void *lhs, const void *rhs) {
     multiply(out, lhs, rhs, 1);
 }
+#endif
 #endif
