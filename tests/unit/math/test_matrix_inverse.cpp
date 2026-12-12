@@ -1,6 +1,7 @@
 #include "cogitar/base/types.hpp"
 #include "cogitar/math/mat3x4.hpp"
 #include "cogitar/math/mat4x4.hpp"
+#include "cogitar/math/mat4x4d.hpp"
 #include "cogitar/math/quat.hpp"
 #include "cogitar/math/vec.hpp"
 #include "hx/test/child.hpp"
@@ -326,6 +327,24 @@ TEST_CASE("mat4x4_inverse_traps_when_rank_deficient_rows_cancel_to_a_zero_determ
     CHECK(child_rejects(invert_cancelling_singular<2>));
     CHECK(child_rejects(invert_cancelling_singular<3>));
     CHECK(child_rejects(invert_cancelling_singular<4>));
+}
+
+TEST_CASE("mat4x4d_inverse_traps_when_rank_deficient_rows_cancel_to_a_zero_determinant") {
+    // The last two rows coincide, but the cofactor expansion leaves a -2^-61 residue.
+    static constexpr Mat4x4d singular{{{0.2, 0.1, 0.4, 0.4},
+                                      {0.4, 0.0, 0.1, 0.1},
+                                      {0.4, 0.5, 0.3, 0.3},
+                                      {0.5, 0.3, 0.5, 0.5}}};
+    REQUIRE(determinant(singular) == 0.0);
+    CHECK(test::child_rejects([] { (void)inverse(singular); }));
+}
+
+TEST_CASE("mat4x4d_inverse_traps_when_the_reciprocal_determinant_overflows") {
+    // The nonzero determinant passes the singularity check, but its reciprocal overflows.
+    constexpr f64 s = 0x1p-262;
+    static constexpr Mat4x4d tiny{{{s, 0, 0, 0}, {0, s, 0, 0}, {0, 0, s, 0}, {0, 0, 0, s}}};
+    REQUIRE(determinant(tiny) == 0x1p-1048);
+    CHECK(test::child_rejects([] { (void)inverse(tiny); }));
 }
 
 TEST_CASE("mat4x4_inverse_traps_when_the_reciprocal_determinant_overflows") {
