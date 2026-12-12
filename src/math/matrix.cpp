@@ -20,7 +20,12 @@
 #include <immintrin.h>
 #if HX_X86_LEVEL >= 3 && defined(HX_COMPILER_CLANG)
 #define COGITAR_WIDE_INVERSE
+#define COGITAR_INVERSE_TARGET HX_TARGET("avx2")
 #endif
+#endif
+
+#ifndef COGITAR_INVERSE_TARGET
+#define COGITAR_INVERSE_TARGET
 #endif
 
 namespace hx::math {
@@ -449,7 +454,7 @@ HX_FORCE_INLINE bool all_zero(NativeDoubleLanes value) noexcept {
 #endif
 
 template <class V, class M>
-inline M inverse_with(const M& m) noexcept {
+HX_FORCE_INLINE M inverse_with(const M& m) noexcept {
     using Vec = std::remove_cvref_t<decltype(m.columns[0])>;
     using F = decltype(Vec::x);
     const Cofactors<V> k =
@@ -601,7 +606,7 @@ f32 determinant(const Mat4x4& m) noexcept {
     return determinant_from_minors(compute_minors(load_rows(m)));
 }
 
-Mat4x4 inverse(const Mat4x4& m) noexcept {
+COGITAR_INVERSE_TARGET Mat4x4 inverse(const Mat4x4& m) noexcept {
     return inverse_with<NativeLanes>(m);
 }
 
@@ -609,7 +614,7 @@ f64 determinant(const Mat4x4d& m) noexcept {
     return determinant_from_minors(compute_minors(load_rows(m)));
 }
 
-Mat4x4d inverse(const Mat4x4d& m) noexcept {
+COGITAR_INVERSE_TARGET Mat4x4d inverse(const Mat4x4d& m) noexcept {
 #if defined(HX_USE_NEON) || (defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR))
     return inverse_with<NativeDoubleLanes>(m);
 #else
@@ -619,11 +624,11 @@ Mat4x4d inverse(const Mat4x4d& m) noexcept {
 
 namespace detail {
 
-Mat4x4 inverse_scalar(const Mat4x4& m) noexcept {
+COGITAR_INVERSE_TARGET Mat4x4 inverse_scalar(const Mat4x4& m) noexcept {
     return inverse_with<Vec4>(m);
 }
 
-Mat4x4d inverse_scalar(const Mat4x4d& m) noexcept {
+COGITAR_INVERSE_TARGET Mat4x4d inverse_scalar(const Mat4x4d& m) noexcept {
     return inverse_with<Vec4d>(m);
 }
 
