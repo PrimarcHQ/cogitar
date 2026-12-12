@@ -143,6 +143,7 @@ f64 incircle_exact(Vec2d a, Vec2d b, Vec2d c, Vec2d d) {
 struct Node {
     f64 x, y;
     u32 index;
+    bool removed = false;
     Node* prev = nullptr;
     Node* next = nullptr;
 };
@@ -238,6 +239,7 @@ private:
     }
 
     static void remove(Node* p) {
+        p->removed = true;
         p->next->prev = p->prev;
         p->prev->next = p->next;
     }
@@ -274,7 +276,58 @@ private:
         return end;
     }
 
+    // Ring neighbours are usually spatial neighbours too. Store a hierarchy of contiguous
+    // runs, not a second sorted list: there is no quantisation and no extra ordering of ties.
+    struct Run {
+        f64 min_x, max_x, min_y, max_y;
+        usize first, end, skip;
+    };
+    std::vector<Node*> candidates_;
+    std::vector<Run> runs_;
+
+    void index_run(usize first, usize end) {
+        const usize slot = runs_.size();
+        runs_.emplace_back();
+        const Node* p = candidates_[first];
+        Run run{p->x, p->x, p->y, p->y, first, end, 0};
+        if (end - first <= 8) {
+            for (usize i = first + 1; i < end; ++i) {
+                p = candidates_[i];
+                run.min_x = std::min(run.min_x, p->x);
+                run.max_x = std::max(run.max_x, p->x);
+                run.min_y = std::min(run.min_y, p->y);
+                run.max_y = std::max(run.max_y, p->y);
+            }
+        } else {
+            const usize mid = first + (end - first) / 2;
+            index_run(first, mid);
+            const usize right = runs_.size();
+            index_run(mid, end);
+            const Run& a = runs_[slot + 1];
+            const Run& b = runs_[right];
+            run.min_x = std::min(a.min_x, b.min_x);
+            run.max_x = std::max(a.max_x, b.max_x);
+            run.min_y = std::min(a.min_y, b.min_y);
+            run.max_y = std::max(a.max_y, b.max_y);
+            run.end = first;
+        }
+        run.skip = runs_.size();
+        runs_[slot] = run;
+    }
+
     void clip(Node* ear) {
+        // Cuts only remove vertices, so stale bounds remain conservative. A split makes new
+        // bridge nodes but ends this walk; each child clip rebuilds for its own ring.
+        runs_.clear();
+        candidates_.clear();
+        if (nodes_.size() >= 64) {
+            candidates_.reserve(nodes_.size());
+            candidates_.push_back(ear);
+            for (Node* p = ear->next; p != ear; p = p->next) candidates_.push_back(p);
+            // A split leaves at least four candidates per leaf.
+            runs_.reserve(candidates_.size() / 2 + 1);
+            index_run(0, candidates_.size());
+        }
         Node* stop = ear;
         bool cured = false;
         while (ear->prev != ear->next) {
@@ -315,17 +368,32 @@ private:
                (b->x - p->x) * (c->y - p->y) >= (c->x - p->x) * (b->y - p->y);
     }
 
-    static bool is_ear(const Node* ear) {
+    bool is_ear(const Node* ear) const {
         const Node* a = ear->prev;
         const Node* c = ear->next;
         const f64 min_x = std::min({a->x, ear->x, c->x}), max_x = std::max({a->x, ear->x, c->x});
         const f64 min_y = std::min({a->y, ear->y, c->y}), max_y = std::max({a->y, ear->y, c->y});
-        for (const Node* p = c->next; p != a; p = p->next) {
-            if (p->x >= min_x && p->x <= max_x && p->y >= min_y && p->y <= max_y &&
-                !(a->x == p->x && a->y == p->y) && in_triangle(a, ear, c, p) &&
-                area(p->prev, p, p->next) >= 0) {
-                return false;
+        const auto blocks = [&](const Node* p) {
+            return p->x >= min_x && p->x <= max_x && p->y >= min_y && p->y <= max_y &&
+                   !equals(a, p) && in_triangle(a, ear, c, p) && area(p->prev, p, p->next) >= 0;
+        };
+        if (runs_.empty()) {
+            for (const Node* p = c->next; p != a; p = p->next) {
+                if (blocks(p)) return false;
             }
+            return true;
+        }
+        for (usize i = 0; i < runs_.size();) {
+            const Run& run = runs_[i];
+            if (run.max_x < min_x || run.min_x > max_x || run.max_y < min_y || run.min_y > max_y) {
+                i = run.skip;
+                continue;
+            }
+            for (usize j = run.first; j < run.end; ++j) {
+                const Node* p = candidates_[j];
+                if (!p->removed && p != ear && p != c && p != a && blocks(p)) return false;
+            }
+            ++i;
         }
         return true;
     }
