@@ -24,7 +24,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+// Modified: AVX2 evaluates independent polynomial branches in parallel without regrouping sums.
 #include <stdint.h>
+#if defined(__AVX2__) && !defined(HX_SIMD_FORCE_SCALAR)
+#include <immintrin.h>
+#endif
 #ifdef CORE_MATH_SUPPORT_ERRNO
 #include <errno.h>
 #endif
@@ -91,8 +95,21 @@ float cr_acosf(float x){
       return pi2h + pi2l;
     }
     double z = xs, z2 = z*z, z4 = z2*z2, z8 = z4*z4, z16=z8*z8;
+#if defined(__AVX2__) && !defined(HX_SIMD_FORCE_SCALAR)
+    // Each lane keeps one independent subtree, including its original rounding points.
+    __m256d square = _mm256_set1_pd(z2);
+    __m256d lo = _mm256_add_pd(_mm256_setr_pd(b[0], b[4], b[8], b[12]),
+        _mm256_mul_pd(square, _mm256_setr_pd(b[1], b[5], b[9], b[13])));
+    __m256d hi = _mm256_add_pd(_mm256_setr_pd(b[2], b[6], b[10], b[14]),
+        _mm256_mul_pd(square, _mm256_setr_pd(b[3], b[7], b[11], b[15])));
+    __m256d p = _mm256_add_pd(lo, _mm256_mul_pd(_mm256_set1_pd(z4), hi));
+    double terms[4];
+    _mm256_storeu_pd(terms, p);
+    r = z*((terms[0] + z8*terms[1]) + z16*(terms[2] + z8*terms[3]));
+#else
     r = z*((((b[0] + z2*b[1]) + z4*(b[2] + z2*b[3])) + z8*((b[4] + z2*b[5]) + z4*(b[6] + z2*b[7]))) +
 		  z16*(((b[8] + z2*b[9]) + z4*(b[10] + z2*b[11])) + z8*((b[12] + z2*b[13]) + z4*(b[14] + z2*b[15]))));
+#endif
     float ub = 0x1.921fb54574191p+0 - r, lb = 0x1.921fb543118ap+0 - r;
     if(ub==lb) return ub;
   }

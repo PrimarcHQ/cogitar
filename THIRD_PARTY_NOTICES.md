@@ -155,6 +155,10 @@ under the MIT terms above. Local paths are relative to `src/math/vendor/core-mat
 The inverse-trig sources and `tint.h` are modified for native MSVC support:
 compiler intrinsics use portable equivalents, and the binary64 `atan2`
 rounding helper uses two-word integer arithmetic.
+In addition to the NaN handling described above, `f32/acosf.c` evaluates
+independent polynomial branches in parallel on AVX2 without changing the
+rounding order. `f64/atan2.c` uses direct comparisons instead of `fmax` and
+`fmin` once it has excluded zero and non-finite arguments.
 Separately, `f64/tint.h` traps instead of printing a diagnostic and exiting when
 neither the rounding interval nor the exception table determines the result.
 The unused debug printer and its standard I/O includes are removed from `f64/tint.h`.
