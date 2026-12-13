@@ -22,7 +22,7 @@ add_executable(cogitar_unit
     unit/math/test_fp_determinism.cpp unit/math/fp_oracle.cpp
     unit/math/test_geometry.cpp unit/math/test_geometry_reference.cpp unit/math/test_bvh.cpp
     unit/math/test_obb.cpp
-    unit/math/test_convex_hull.cpp
+    unit/math/test_convex_hull.cpp unit/math/test_convex_hull_digests.cpp
     unit/math/test_triangulation.cpp
     unit/math/test_tan.cpp unit/math/test_projection.cpp unit/math/test_camera_projections.cpp
     unit/math/test_pow.cpp unit/math/test_fast_f32.cpp unit/math/test_fast_f64.cpp
@@ -46,6 +46,11 @@ if(cogitar_native_msvc)
     set_target_properties(cogitar_unit PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES)
 endif()
 add_test(NAME cogitar_unit COMMAND cogitar_unit)
+
+add_executable(cogitar_hull_no_heap unit/math/test_convex_hull_no_heap.cpp)
+target_link_libraries(cogitar_hull_no_heap PRIVATE cogitar::cogitar)
+target_compile_options(cogitar_hull_no_heap PRIVATE "${cogitar_warnings}")
+add_test(NAME convex_hull_into_allocates_nothing COMMAND cogitar_hull_no_heap)
 if(COGITAR_SANITIZE_FLOAT_CAST)
     add_test(NAME cogitar_bvh_float_cast
         COMMAND cogitar_unit --test-case=bvh_bulk_build_handles_centres_closer_than_the_f32_normal_range)
@@ -86,7 +91,10 @@ foreach(tier IN LISTS cogitar_forced_tiers)
                 ${tier}
                 $<TARGET_FILE:cogitar_tier_probe>
                 $<TARGET_FILE:cogitar_unit>)
-    set_tests_properties(cogitar_unit_tier_${tier} PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME cogitar_hull_no_heap_tier_${tier}
+        COMMAND ${cogitar_bash} "${PROJECT_SOURCE_DIR}/scripts/run_unit_forced_tier.sh"
+                ${tier} $<TARGET_FILE:cogitar_tier_probe> $<TARGET_FILE:cogitar_hull_no_heap>)
+    set_tests_properties(cogitar_hull_no_heap_tier_${tier} cogitar_unit_tier_${tier} PROPERTIES SKIP_RETURN_CODE 77)
 endforeach()
 
 add_executable(cogitar_perf_inverse_trig EXCLUDE_FROM_ALL unit/math/perf_inverse_trigonometric.cpp)
@@ -207,6 +215,7 @@ add_executable(cogitar_perf_bvh EXCLUDE_FROM_ALL unit/math/perf_bvh.cpp)
 target_link_libraries(cogitar_perf_bvh PRIVATE cogitar::cogitar)
 
 add_executable(cogitar_perf_convex_hull EXCLUDE_FROM_ALL unit/math/perf_convex_hull.cpp)
+target_include_directories(cogitar_perf_convex_hull PRIVATE "${PROJECT_SOURCE_DIR}/src/math")
 target_link_libraries(cogitar_perf_convex_hull PRIVATE cogitar::cogitar)
 
 add_executable(cogitar_perf_triangulation EXCLUDE_FROM_ALL unit/math/perf_triangulation.cpp)

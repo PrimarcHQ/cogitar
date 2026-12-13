@@ -19,7 +19,8 @@ f64 reflex_depth_m(const Vec3d& unit_normal, const Vec3d& before, const Vec3d& c
 
 }
 
-void Builder::merge_faces(u32 edge) {
+template <bool Fixed>
+void Builder<Fixed>::merge_faces(u32 edge) {
     const u32 face = edges_[edge].face;
     const u32 next = edges_[edge].next;
     const u32 previous = previous_edge(edge);
@@ -65,7 +66,8 @@ void Builder::merge_faces(u32 edge) {
     compute_plane(face);
 }
 
-void Builder::merge_degenerate_face(u32 face) {
+template <bool Fixed>
+void Builder<Fixed>::merge_degenerate_face(u32 face) {
     u32 longest = none;
     f64 longest_squared_m2 = 0.0;
     u32 edge = faces_[face].first_edge;
@@ -90,7 +92,8 @@ void Builder::merge_degenerate_face(u32 face) {
     merge_reflex_corners(face);
 }
 
-void Builder::merge_coplanar_or_concave_faces(u32 face) {
+template <bool Fixed>
+void Builder<Fixed>::merge_coplanar_or_concave_faces(u32 face) {
     bool is_merged = false;
     u32 edge = faces_[face].first_edge;
     do {
@@ -100,8 +103,8 @@ void Builder::merge_coplanar_or_concave_faces(u32 face) {
         const Face& other = faces_[other_face];
         const Vec3d delta_m = other.centroid_m - self.centroid_m;
         // A concave edge is a rounding artefact; merging across it restores convexity.
-        const bool is_concave = dot(self.unit_normal, delta_m) > 0.0 ||
-                                dot(other.unit_normal, delta_m) < 0.0;
+        const bool is_concave =
+            dot(self.unit_normal, delta_m) > 0.0 || dot(other.unit_normal, delta_m) < 0.0;
         // A concave edge is repaired whatever its angle: a rounding-inverted sliver faces away
         // from its neighbour. Flat-looking back-to-back faces are a sharp ridge, not a plane.
         const bool is_coplanar =
@@ -122,7 +125,8 @@ void Builder::merge_coplanar_or_concave_faces(u32 face) {
 // Every vertex is tested, not the centroids: on a long thin face a small centroid offset hides a
 // large tilt at its ends. Testing the merged plane rather than each face's own keeps repeated
 // merges from drifting.
-bool Builder::is_merged_flat(u32 face, u32 other_face) const noexcept {
+template <bool Fixed>
+bool Builder<Fixed>::is_merged_flat(u32 face, u32 other_face) const noexcept {
     const Vec3d normal = faces_[face].normal + faces_[other_face].normal;
     const f64 normal_length = length(normal);
     if (!(normal_length > 0.0)) return false;
@@ -143,7 +147,8 @@ bool Builder::is_merged_flat(u32 face, u32 other_face) const noexcept {
     return true;
 }
 
-u32 Builder::deepest_reflex_corner(u32 face) const noexcept {
+template <bool Fixed>
+u32 Builder<Fixed>::deepest_reflex_corner(u32 face) const noexcept {
     const Vec3d& unit_normal = faces_[face].unit_normal;
     const u32 first = faces_[face].first_edge;
     u32 deepest = none;
@@ -152,9 +157,9 @@ u32 Builder::deepest_reflex_corner(u32 face) const noexcept {
     u32 edge = first;
     do {
         const u32 next = edges_[edge].next;
-        const f64 depth_m = reflex_depth_m(unit_normal, points_m_[edges_[previous].start],
-                                           points_m_[edges_[edge].start],
-                                           points_m_[edges_[next].start]);
+        const f64 depth_m =
+            reflex_depth_m(unit_normal, points_m_[edges_[previous].start],
+                           points_m_[edges_[edge].start], points_m_[edges_[next].start]);
         if (depth_m > deepest_m) {
             deepest_m = depth_m;
             deepest = edge;
@@ -168,7 +173,8 @@ u32 Builder::deepest_reflex_corner(u32 face) const noexcept {
 // Any merge can leave a corner pointing into the face: thin faces can be flat together yet
 // meet at a dent, and concave edges and slivers join whatever their shape. The
 // neighbour across the corner's edge closer in angle joins until no corner is reflex.
-void Builder::merge_reflex_corners(u32 face) {
+template <bool Fixed>
+void Builder<Fixed>::merge_reflex_corners(u32 face) {
     for (usize step = 0; !faces_[face].is_removed; ++step) {
         HX_ASSERT(step < faces_.size());
         const u32 outgoing = deepest_reflex_corner(face);
@@ -186,13 +192,15 @@ void Builder::merge_reflex_corners(u32 face) {
     }
 }
 
-void Builder::mark_affected(u32 face) {
+template <bool Fixed>
+void Builder<Fixed>::mark_affected(u32 face) {
     if (std::ranges::find(affected_faces_, face) == affected_faces_.end()) {
         affected_faces_.push_back(face);
     }
 }
 
-void Builder::remove_invalid_edges(u32 face) {
+template <bool Fixed>
+void Builder<Fixed>::remove_invalid_edges(u32 face) {
     bool is_plane_stale = false;
     bool is_removed;
     do {
@@ -247,7 +255,8 @@ void Builder::remove_invalid_edges(u32 face) {
     if (is_plane_stale) compute_plane(face);
 }
 
-bool Builder::remove_two_edge_face(u32 face) {
+template <bool Fixed>
+bool Builder<Fixed>::remove_two_edge_face(u32 face) {
     const u32 edge = faces_[face].first_edge;
     const u32 next = edges_[edge].next;
     HX_ASSERT(edge != next);
@@ -265,4 +274,8 @@ bool Builder::remove_two_edge_face(u32 face) {
     return true;
 }
 
+template void Builder<false>::merge_degenerate_face(u32);
+template void Builder<true>::merge_degenerate_face(u32);
+template void Builder<false>::merge_coplanar_or_concave_faces(u32);
+template void Builder<true>::merge_coplanar_or_concave_faces(u32);
 }

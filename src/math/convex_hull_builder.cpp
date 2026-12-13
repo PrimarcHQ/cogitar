@@ -9,7 +9,8 @@
 
 namespace hx::math::hull_detail {
 
-u32 Builder::create_triangle(u32 a, u32 b, u32 c) {
+template <bool Fixed>
+u32 Builder<Fixed>::create_triangle(u32 a, u32 b, u32 c) {
     HX_ASSERT(a != b);
     HX_ASSERT(a != c);
     HX_ASSERT(b != c);
@@ -35,7 +36,8 @@ u32 Builder::create_triangle(u32 a, u32 b, u32 c) {
     return index;
 }
 
-void Builder::compute_plane(u32 face_index) {
+template <bool Fixed>
+void Builder<Fixed>::compute_plane(u32 face_index) {
     Face& face = faces_[face_index];
     HX_ASSERT(!face.is_removed);
     u32 edge = face.first_edge;
@@ -66,13 +68,15 @@ void Builder::compute_plane(u32 face_index) {
     mark_touched(face_index);
 }
 
-void Builder::mark_touched(u32 face) {
+template <bool Fixed>
+void Builder<Fixed>::mark_touched(u32 face) {
     if (faces_[face].mark == mark_) return;
     faces_[face].mark = mark_;
     touched_faces_.push_back(face);
 }
 
-void Builder::link(u32 a, u32 b) noexcept {
+template <bool Fixed>
+void Builder<Fixed>::link(u32 a, u32 b) noexcept {
     HX_ASSERT(edges_[a].twin == none);
     HX_ASSERT(edges_[b].twin == none);
     HX_ASSERT(edges_[a].face != edges_[b].face);
@@ -82,7 +86,8 @@ void Builder::link(u32 a, u32 b) noexcept {
     edges_[b].twin = a;
 }
 
-void Builder::unlink(u32 face) noexcept {
+template <bool Fixed>
+void Builder<Fixed>::unlink(u32 face) noexcept {
     u32 edge = faces_[face].first_edge;
     do {
         const u32 twin = edges_[edge].twin;
@@ -95,15 +100,35 @@ void Builder::unlink(u32 face) noexcept {
     } while (edge != faces_[face].first_edge);
 }
 
-void Builder::push_heap(u32 face) {
+template <bool Fixed>
+void Builder<Fixed>::push_heap(u32 face) {
     HX_ASSERT(faces_[face].conflict_head != none);
+    if constexpr (Fixed) {
+        if (stamp_ == none) {
+            work_.exhausted = true;
+            return;
+        }
+        if (heap_.size() == heap_.capacity()) {
+            // Stale pops have no side effects. Distance and face totally order live entries.
+            const auto tail = std::remove_if(heap_.begin(), heap_.end(), [&](HeapEntry entry) {
+                const Face& owner = faces_[entry.face];
+                return owner.is_removed || owner.stamp != entry.stamp;
+            });
+            while (heap_.end() != tail)
+                heap_.pop_back();
+            std::make_heap(heap_.begin(), heap_.end(), heap_less);
+        }
+    }
     HX_CHECK(stamp_ < none);
     faces_[face].stamp = ++stamp_;
     heap_.push_back({faces_[face].furthest_distance_m, face, stamp_});
+    if constexpr (Fixed)
+        if (work_.exhausted) return;
     std::push_heap(heap_.begin(), heap_.end(), heap_less);
 }
 
-void Builder::flush_pushes() {
+template <bool Fixed>
+void Builder<Fixed>::flush_pushes() {
     for (const u32 face : pending_pushes_) {
         Face& pending = faces_[face];
         pending.is_push_pending = false;
@@ -113,7 +138,8 @@ void Builder::flush_pushes() {
     pending_pushes_.clear();
 }
 
-u32 Builder::pop_heap() {
+template <bool Fixed>
+u32 Builder<Fixed>::pop_heap() {
     while (!heap_.empty()) {
         std::pop_heap(heap_.begin(), heap_.end(), heap_less);
         const HeapEntry entry = heap_.back();
@@ -127,7 +153,8 @@ u32 Builder::pop_heap() {
     return none;
 }
 
-void Builder::append_conflict(u32 face_index, u32 point, f64 distance_m) {
+template <bool Fixed>
+void Builder<Fixed>::append_conflict(u32 face_index, u32 point, f64 distance_m) {
     Face& face = faces_[face_index];
     HX_ASSERT(distance_m > tolerance_m_);
     HX_ASSERT(!is_listed_[point]);
@@ -145,7 +172,8 @@ void Builder::append_conflict(u32 face_index, u32 point, f64 distance_m) {
     }
 }
 
-bool Builder::assign_point(u32 point, std::span<const u32> faces) {
+template <bool Fixed>
+bool Builder<Fixed>::assign_point(u32 point, std::span<const u32> faces) {
     const Vec3d& p = points_m_[point];
     u32 best_face = none;
     f64 best_distance_m = 0.0;
@@ -171,7 +199,8 @@ bool Builder::assign_point(u32 point, std::span<const u32> faces) {
     return true;
 }
 
-void Builder::refresh_conflicts(u32 face_index) {
+template <bool Fixed>
+void Builder<Fixed>::refresh_conflicts(u32 face_index) {
     Face& face = faces_[face_index];
     HX_ASSERT(face.is_conflict_stale);
     HX_ASSERT(!face.is_removed);
@@ -197,7 +226,13 @@ void Builder::refresh_conflicts(u32 face_index) {
     if (faces_[face_index].conflict_head != none) push_heap(face_index);
 }
 
-u32 Builder::used_vertex_count() {
+template <bool Fixed>
+u32 Builder<Fixed>::used_vertex_count() {
+    if constexpr (Fixed)
+        if (mark_ == none) {
+            work_.exhausted = true;
+            return 0;
+        }
     HX_CHECK(mark_ < none);
     const u32 mark = ++mark_;
     u32 count = 0;
@@ -215,7 +250,8 @@ u32 Builder::used_vertex_count() {
     return count;
 }
 
-Step Builder::next_point(u32& face, u32& point) {
+template <bool Fixed>
+Step Builder<Fixed>::next_point(u32& face, u32& point) {
     face = pop_heap();
     if (face != none) {
         point = faces_[face].furthest_point;
@@ -228,9 +264,12 @@ Step Builder::next_point(u32& face, u32& point) {
         if (!faces_[index].is_removed) candidates_.push_back(index);
     }
     bool is_assigned = false;
-    for (const u32 pending : recheck_) is_assigned |= assign_point(pending, candidates_);
+    for (const u32 pending : recheck_)
+        is_assigned |= assign_point(pending, candidates_);
     recheck_.clear();
     flush_pushes();
+    if constexpr (Fixed)
+        if (work_.exhausted) return Step::finished;
     if (!is_assigned) return Step::finished;
     face = pop_heap();
     HX_ASSERT(face != none);
@@ -238,7 +277,8 @@ Step Builder::next_point(u32& face, u32& point) {
     return Step::added;
 }
 
-bool Builder::find_horizon(u32 face, const Vec3d& eye_m) {
+template <bool Fixed>
+bool Builder<Fixed>::find_horizon(u32 face, const Vec3d& eye_m) {
     HX_ASSERT(horizon_.empty());
     HX_ASSERT(is_facing(face, eye_m));
     faces_[face].is_removed = true;
@@ -276,15 +316,27 @@ bool Builder::find_horizon(u32 face, const Vec3d& eye_m) {
     return true;
 }
 
-bool Builder::add_point(u32 face, u32 point) {
+template <bool Fixed>
+bool Builder<Fixed>::add_point(u32 face, u32 point) {
     const Vec3d eye_m = points_m_[point];
     horizon_.clear();
     if (!find_horizon(face, eye_m)) return false;
+    if constexpr (Fixed) {
+        // Reserve the entire fan before linking any triangle by index.
+        if (work_.exhausted ||
+            horizon_.size() > faces_.capacity() - faces_.size() + free_faces_.size() ||
+            3 * horizon_.size() > edges_.capacity() - edges_.size() + free_edges_.size()) {
+            work_.exhausted = true;
+            return false;
+        }
+    }
     new_faces_.clear();
     for (const HorizonEdge& edge : horizon_) {
         HX_ASSERT(edge.start != edge.end);
         new_faces_.push_back(create_triangle(edge.start, edge.end, point));
     }
+    if constexpr (Fixed)
+        if (work_.exhausted) return false;
     const usize count = new_faces_.size();
     for (usize index = 0; index < count; ++index) {
         const u32 first = faces_[new_faces_[index]].first_edge;
@@ -292,7 +344,9 @@ bool Builder::add_point(u32 face, u32 point) {
         link(first, horizon_[index].twin);
         link(edges_[first].next, edges_[edges_[following].next].next);
     }
-    affected_faces_ = new_faces_;
+    affected_faces_.clear();
+    for (u32 added : new_faces_)
+        affected_faces_.push_back(added);
     for (usize step = 0; !affected_faces_.empty(); ++step) {
         HX_ASSERT(step < 16 * faces_.size());
         const u32 affected = affected_faces_.back();
@@ -304,7 +358,8 @@ bool Builder::add_point(u32 face, u32 point) {
     return true;
 }
 
-void Builder::remove_face(u32 face) {
+template <bool Fixed>
+void Builder<Fixed>::remove_face(u32 face) {
     Face& removed = faces_[face];
     HX_ASSERT(removed.is_removed);
     HX_ASSERT(removed.conflict_head == none);
@@ -320,7 +375,8 @@ void Builder::remove_face(u32 face) {
     free_faces_.push_back(face);
 }
 
-void Builder::finish_iteration(u32 eye) {
+template <bool Fixed>
+void Builder<Fixed>::finish_iteration(u32 eye) {
     candidates_.clear();
     for (const u32 face : touched_faces_) {
         if (!faces_[face].is_removed) candidates_.push_back(face);
@@ -340,15 +396,20 @@ void Builder::finish_iteration(u32 eye) {
         if (faces_[face].is_conflict_stale) refresh_conflicts(face);
     }
     flush_pushes();
-    for (const u32 face : removed_faces_) remove_face(face);
+    for (const u32 face : removed_faces_)
+        remove_face(face);
     removed_faces_.clear();
     touched_faces_.clear();
 }
 
-bool Builder::build(const std::array<u32, 4>& simplex, u32 vertex_count_max) {
+template <bool Fixed>
+bool Builder<Fixed>::build(const std::array<u32, 4>& simplex, u32 vertex_count_max) {
+    if constexpr (Fixed)
+        if (work_.exhausted) return false;
     HX_ASSERT(vertex_count_max >= 4);
     const auto [a, b, c, d] = simplex;
-    for (const u32 corner : simplex) was_added_[corner] = true;
+    for (const u32 corner : simplex)
+        was_added_[corner] = true;
     HX_CHECK(mark_ < none);
     ++mark_;
     const u32 t1 = create_triangle(a, b, d);
@@ -357,7 +418,8 @@ bool Builder::build(const std::array<u32, 4>& simplex, u32 vertex_count_max) {
     const u32 t4 = create_triangle(a, c, b);
     const auto edge = [this](u32 face, u32 step) {
         u32 index = faces_[face].first_edge;
-        for (u32 i = 0; i < step; ++i) index = edges_[index].next;
+        for (u32 i = 0; i < step; ++i)
+            index = edges_[index].next;
         return index;
     };
     link(edge(t1, 0), edge(t4, 2));
@@ -378,6 +440,11 @@ bool Builder::build(const std::array<u32, 4>& simplex, u32 vertex_count_max) {
     const usize iteration_max = 4 * points_m_.size() + 64;
     for (usize iteration = 0;; ++iteration) {
         if (iteration >= iteration_max) return false;
+        if constexpr (Fixed)
+            if (mark_ == none || work_.exhausted) {
+                work_.exhausted = true;
+                return false;
+            }
         HX_CHECK(mark_ < none);
         ++mark_;
         u32 face = none;
@@ -388,6 +455,8 @@ bool Builder::build(const std::array<u32, 4>& simplex, u32 vertex_count_max) {
         HX_ASSERT(point != none);
         if (vertex_count_estimate >= vertex_count_max) {
             vertex_count_estimate = used_vertex_count();
+            if constexpr (Fixed)
+                if (work_.exhausted) return false;
             if (vertex_count_estimate >= vertex_count_max) {
                 is_vertex_count_limited_ = true;
                 break;
@@ -400,11 +469,13 @@ bool Builder::build(const std::array<u32, 4>& simplex, u32 vertex_count_max) {
         validate();
     }
     u32 face_count = 0;
-    for (const Face& face : faces_) face_count += face.is_removed ? 0u : 1u;
+    for (const Face& face : faces_)
+        face_count += face.is_removed ? 0u : 1u;
     return face_count >= 4;
 }
 
-void Builder::validate() const {
+template <bool Fixed>
+void Builder<Fixed>::validate() const {
 #if HX_ASSERT_LEVEL >= 2
     for (u32 face = 0; face < faces_.size(); ++face) {
         if (faces_[face].is_removed) continue;
@@ -425,4 +496,6 @@ void Builder::validate() const {
 #endif
 }
 
+template class Builder<false>;
+template class Builder<true>;
 }

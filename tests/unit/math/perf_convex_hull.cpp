@@ -1,9 +1,11 @@
 #include "cogitar/math/convex_hull.hpp"
+#include "convex_hull_builder.hpp"
 #include "convex_hull_clouds.hpp"
 
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <new>
@@ -47,7 +49,7 @@ struct Row {
     usize face_count;
 };
 
-Row measure(const Points& points) {
+Row measure(const Points& points, HullBuffers* buffers, hull_detail::PoolReport& report) {
     using Clock = std::chrono::steady_clock;
     std::array<f64, round_count> samples_ms{};
     Row row{};
@@ -55,6 +57,16 @@ Row measure(const Points& points) {
         const usize live_before = live_size_bytes;
         peak_size_bytes = live_before;
         const auto start = Clock::now();
+        if (buffers) {
+            const auto counts =
+                hull_detail::build_into(points, buffers->output(), buffers->scratch, {}, &report);
+            if (!counts) std::abort();
+            row.vertex_count = counts->vertex_count;
+            row.face_count = counts->face_count;
+            sample_ms = std::chrono::duration<f64, std::milli>(Clock::now() - start).count();
+            row.peak_bytes = peak_size_bytes - live_before;
+            continue;
+        }
         const auto hull = build_convex_hull(points);
         sample_ms = std::chrono::duration<f64, std::milli>(Clock::now() - start).count();
         if (!hull) std::abort();
@@ -95,7 +107,8 @@ void operator delete[](void* pointer, usize) noexcept {
 }
 
 int main() {
-    std::printf("cloud,points,median_ms,min_ms,peak_kib,vertices,faces\n");
+    std::printf(
+        "cloud,points,path,median_ms,min_ms,peak_bytes,scratch_bytes,ratio,vertices,faces,pools\n");
     for (const u32 count : {1000u, 10000u, 100000u}) {
         const std::array<std::pair<const char*, Points>, 4> clouds{{
             {"sphere", sphere_surface(count, 1.0f, 0x100u + count)},
@@ -104,10 +117,24 @@ int main() {
             {"clusters", clusters(count, 0x400u + count)},
         }};
         for (const auto& [name, points] : clouds) {
-            const Row row = measure(points);
-            std::printf("%s,%u,%.3f,%.3f,%.1f,%zu,%zu\n", name, count, row.median_ms, row.min_ms,
-                        static_cast<f64>(row.peak_bytes) / 1024.0, row.vertex_count,
-                        row.face_count);
+
+            const auto sizes = convex_hull_sizes(points.size());
+            HullBuffers buffers(sizes);
+            hull_detail::PoolReport report{};
+            const auto owned = measure(points, nullptr, report);
+            const auto fixed = measure(points, &buffers, report);
+            const f64 ratio =
+                static_cast<f64>(sizes.scratch_bytes) / static_cast<f64>(owned.peak_bytes);
+            // The two builds visit the same topology. The pool column records the bounded run.
+            for (const Row* row : {&owned, &fixed}) {
+                std::printf("%s,%u,%s,%.3f,%.3f,%zu,%zu,%.2f,%zu,%zu,", name, count,
+                            row == &owned ? "owned" : "into", row->median_ms, row->min_ms,
+                            row->peak_bytes, sizes.scratch_bytes, ratio, row->vertex_count,
+                            row->face_count);
+                for (const auto& pool : report)
+                    if (pool.name) std::printf(" %s:%zu/%zu", pool.name, pool.peak, pool.capacity);
+                std::puts("");
+            }
         }
     }
 }

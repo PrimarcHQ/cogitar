@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Convex hulls:** `convex_hull_sizes` and `build_convex_hull_into` build directly
+  into caller storage without heap allocation. The caller-memory pattern pairs a
+  size query with a span-based builder and an `IntoError` ending in
+  `scratch_exhausted` and `output_too_small`. A smaller workspace can be retried
+  at the queried size without changing the vertex limit.
 - **Polygon triangulation:** Ear clipping tracks only corners that can block a cut,
   preserving triangle order as the outline shrinks.
 - **Linear maps:** Double-precision matrix inversion shares intermediate products
