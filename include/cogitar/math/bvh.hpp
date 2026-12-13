@@ -104,6 +104,7 @@ public:
     [[nodiscard]] bool validate() const noexcept;
 
 private:
+    friend struct BvhLayoutTest;
     static constexpr u32 null_node = 0xffffffffu;
 
     // 48 bytes, so one node never straddles more than two cache lines and the box stays first.
