@@ -1,9 +1,9 @@
 # Release notes
 
-## 1.2.1
+## Unreleased
 
-- **Warnings:** the library's own tests now build without `-Wdouble-promotion`
-  warnings under GCC.
+- **Tests:** the library's own tests now build without `-Wdouble-promotion`
+  warnings under GCC. The library itself is unchanged.
 
 ## 1.2.0
 
