@@ -45,7 +45,7 @@ template <class A> auto axis_matrices(A a, bool exact_quarter = false) {
 
 template <class A> bool agrees(Matrix<A> a, Matrix<A> b) {
     for (int i = 0; i < 3; ++i)
-        if (!(length(a.columns[i] - b.columns[i]) <= tolerance<A>))
+        if (!(static_cast<f64>(length(a.columns[i] - b.columns[i])) <= tolerance<A>))
             return false;
     return true;
 }
@@ -63,7 +63,7 @@ TEST_CASE_TEMPLATE("euler product names pin axis signs and world-axis reversal",
     for (auto [order, i, j, k] : products) {
         for (A a : {A{T(.1), 0, 0}, A{0, T(.2), 0}, A{0, 0, T(.3)}, A{T(.1), T(.2), T(.3)}}) {
             // Round the reference product to f32 only once: two terms nearly cancel in ZYX.
-            auto r = axis_matrices(EulerAnglesd{a.x_rad, a.y_rad, a.z_rad});
+            auto r = axis_matrices(EulerAnglesd{static_cast<f64>(a.x_rad), static_cast<f64>(a.y_rad), static_cast<f64>(a.z_rad)});
             const auto expected = r[i] * r[j] * r[k];
             const auto actual = mat3_from_euler(a, order);
             for (int n = 0; n < 3; ++n) {
@@ -150,7 +150,7 @@ TEST_CASE_TEMPLATE("euler canonical ranges and seeded rotation replay", A, Euler
     using Q = decltype(quat_from_euler(A{}, O::xyz));
     constexpr T pi = std::numbers::pi_v<T>;
     hx::test::MathRandom rng(0xe013);
-    auto draw = [&] { return T(2) * rng.next_f32_unit() - 1; };
+    auto draw = [&] { return T(2) * static_cast<T>(rng.next_f32_unit()) - 1; };
     u64 hash = 14695981039346656037ULL;
     auto record = [&](auto value) {
         for (auto byte : std::bit_cast<std::array<u8, sizeof(value)>>(value))
@@ -202,7 +202,8 @@ TEST_CASE_TEMPLATE("euler hint chooses the other solution and unwraps repeated t
                 auto q = quat_from_euler(A{v[0], v[1], v[2]}, p.order);
                 auto next = euler_from_quat(q, p.order, previous);
                 for (int d = 0; d < 3; ++d)
-                    REQUIRE(std::abs(components(next)[d] - components(previous)[d]) <= step + 0x1p-20);
+                    REQUIRE(static_cast<f64>(std::abs(components(next)[d] - components(previous)[d])) <=
+                            static_cast<f64>(step) + 0x1p-20);
                 REQUIRE(agrees<A>(mat3_from_rotation(q), mat3_from_euler(next, p.order)));
                 previous = next;
             }

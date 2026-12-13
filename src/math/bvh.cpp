@@ -592,8 +592,10 @@ f64 Bvh::conservative_ray_entry_m(const RaySetup& ray, const Aabb& box_m,
     constexpr f64 inf = std::numeric_limits<f64>::infinity();
     f64 enter_m = 0.0;
     f64 exit_m = inf;
-    const f64 low[3] = {box_m.min_m.x, box_m.min_m.y, box_m.min_m.z};
-    const f64 high[3] = {box_m.max_m.x, box_m.max_m.y, box_m.max_m.z};
+    const f64 low[3] = {static_cast<f64>(box_m.min_m.x), static_cast<f64>(box_m.min_m.y),
+                           static_cast<f64>(box_m.min_m.z)};
+    const f64 high[3] = {static_cast<f64>(box_m.max_m.x), static_cast<f64>(box_m.max_m.y),
+                            static_cast<f64>(box_m.max_m.z)};
     for (int i = 0; i < 3; ++i) {
         if (ray.direction[i] == 0.0) {
             if (ray.origin_m[i] < low[i] || ray.origin_m[i] > high[i]) return -1.0;

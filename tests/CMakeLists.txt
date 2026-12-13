@@ -31,7 +31,7 @@ target_sources(cogitar_unit PRIVATE unit/math/test_batch.cpp unit/math/test_tran
 target_include_directories(cogitar_unit PRIVATE support "${PROJECT_SOURCE_DIR}/src/math")
 target_include_directories(cogitar_unit SYSTEM PRIVATE "${doctest_SOURCE_DIR}")
 target_link_libraries(cogitar_unit PRIVATE cogitar::cogitar)
-target_compile_options(cogitar_unit PRIVATE "${cogitar_no_vector}")
+target_compile_options(cogitar_unit PRIVATE "${cogitar_no_vector}" "${cogitar_warnings}")
 if(WIN32)
     target_compile_definitions(cogitar_unit PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_sources(cogitar_unit PRIVATE unit/math/fp_windows_fma.cpp)

@@ -358,7 +358,8 @@ constexpr auto rounded_integer(V a) noexcept {
     using R = std::conditional_t<std::is_signed_v<T>, SameWidth<V, Vec2i, Vec3i, Vec4i>,
                                  SameWidth<V, Vec2u, Vec3u, Vec4u>>;
     return lanes<R>(
-        [](f64 x) {
+        [](auto lane) {
+            const f64 x = static_cast<f64>(lane);
             constexpr i64 low = std::numeric_limits<T>::min(), high = std::numeric_limits<T>::max();
             // Allow a fractional overhang, but reject non-finite values before the first cast.
             HX_CHECK(x > low - 1 && x < high + 1);

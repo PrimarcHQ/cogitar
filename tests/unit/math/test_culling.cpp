@@ -145,8 +145,9 @@ bool face_point(const Frustum& frustum, usize p, test::MathRandom& random, Vec3d
     if (!std::isfinite(plane.distance_m)) return false;
     const Vec3d normal = widen(plane.normal);
     for (int attempt = 0; attempt < 4000; ++attempt) {
-        const Vec3d t{uniform(random, -200, 200), uniform(random, -200, 200),
-                      uniform(random, -200, 200)};
+        const Vec3d t{static_cast<f64>(uniform(random, -200, 200)),
+                      static_cast<f64>(uniform(random, -200, 200)),
+                      static_cast<f64>(uniform(random, -200, 200))};
         const f64 off = dot(normal, t) + static_cast<f64>(plane.distance_m);
         const Vec3d q = t - normal * off;
         bool inside_others = true;
