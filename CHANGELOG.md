@@ -1,13 +1,18 @@
 # Release notes
 
-## Unreleased
+## 1.2.0
 
 - **Platforms:** Linux arm64 (aarch64) is now supported with Clang and GCC.
+  NEON is detected at run time through the kernel's hardware capabilities.
+- **Continuous integration:** a GitHub Actions workflow builds and runs the tests
+  on every push and pull request.
 - **BVH:** `Bvh::build` now produces the same node layout across standard
   libraries, including when many boxes share a centre.
 - **Symmetric eigendecomposition:** `eigen_symmetric` returns descending
   eigenvalues and a right-handed orthonormal basis for `Mat3` and `Mat3d`.
   `Mat3f` is an alias for `Mat3`. See [Linear maps](docs/mat3.md).
+- **Warnings:** the public headers are clean under `-Wdouble-promotion`, for users who
+  build with warnings as errors.
 
 ## 1.1.0
 

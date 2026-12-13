@@ -179,9 +179,9 @@ void shift_relative_positions(Vec3 shift_relative_m, std::span<Vec3> positions_m
         position_m.x += shift_relative_m.x;
         position_m.y += shift_relative_m.y;
         position_m.z += shift_relative_m.z;
-        HX_ASSERT(std::fabs(position_m.x) <= relative_range_m_max);
-        HX_ASSERT(std::fabs(position_m.y) <= relative_range_m_max);
-        HX_ASSERT(std::fabs(position_m.z) <= relative_range_m_max);
+        HX_ASSERT(static_cast<f64>(std::fabs(position_m.x)) <= relative_range_m_max);
+        HX_ASSERT(static_cast<f64>(std::fabs(position_m.y)) <= relative_range_m_max);
+        HX_ASSERT(static_cast<f64>(std::fabs(position_m.z)) <= relative_range_m_max);
     }
 }
 
