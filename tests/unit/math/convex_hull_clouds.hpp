@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <numbers>
 #include <vector>
@@ -75,7 +76,15 @@ inline Points clusters(u32 count, u32 seed) {
     Points points;
     for (u32 i = 0; i < count; ++i) {
         const math::Vec3 centre = centres_m[random.next_u32() % centres_m.size()];
-        points.push_back(centre + random_direction(random) * random.next_f32_unit());
+        // Preserve the original draw order rather than relying on operand evaluation order.
+#if defined(_WIN32)
+        const f32 radius = random.next_f32_unit();
+        const auto direction = random_direction(random);
+#else
+        const auto direction = random_direction(random);
+        const f32 radius = random.next_f32_unit();
+#endif
+        points.push_back(centre + direction * radius);
     }
     return points;
 }
@@ -194,4 +203,21 @@ void visit_hull_inputs(Visit visit) {
     visit(plane, {.tolerance_m = 1e-3f});
     visit(plane, {.tolerance_m = 1e-5f});
 }
+
+struct HullBuffers {
+    explicit HullBuffers(const math::ConvexHullSizes& sizes)
+        : vertices(sizes.vertex_count_max), indices(sizes.vertex_count_max),
+          faces(sizes.face_count_max), edges(sizes.half_edge_count_max),
+          scratch(sizes.scratch_bytes) {}
+
+    math::ConvexHullSpans output() {
+        return {vertices, indices, faces, edges};
+    }
+
+    Points vertices;
+    std::vector<u32> indices;
+    std::vector<math::ConvexHullFace> faces;
+    std::vector<math::ConvexHullHalfEdge> edges;
+    std::vector<std::byte> scratch;
+};
 }

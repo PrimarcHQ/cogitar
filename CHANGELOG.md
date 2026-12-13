@@ -1,5 +1,13 @@
 # Release notes
 
+## Unreleased
+
+- **Convex hulls:** `convex_hull_sizes` and `build_convex_hull_into` build directly
+  into caller storage without heap allocation. The caller-memory pattern pairs a
+  size query with a span-based builder and an `IntoError` ending in
+  `scratch_exhausted` and `output_too_small`. A smaller workspace can be retried
+  at the queried size without changing the vertex limit.
+
 ## 1.2.0
 
 - **Platforms:** Linux arm64 (aarch64) is now supported with Clang and GCC.

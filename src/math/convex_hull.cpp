@@ -8,10 +8,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
 #include <limits>
 #include <optional>
-#include <utility>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace hx::math::hull_detail {
@@ -30,15 +33,23 @@ f32 round_up_to_f32(f64 value) noexcept {
 // Merges tilt planes and repairs drop vertices, so no bookkeeping during the build can promise
 // enclosure. Each output plane is instead pushed over the support of every point that is not a
 // hull vertex; bounds over runs of points skip the runs that cannot reach the plane.
+template <bool Fixed>
 class PointTree {
-public:
-    explicit PointTree(std::vector<Vec3d> points_m) : sorted_m_(std::move(points_m)) {
+  public:
+    explicit PointTree(Array<Fixed, Vec3d> points_m, Workspace& work, usize n)
+        : sorted_m_(std::move(points_m)) {
         HX_ASSERT(!sorted_m_.empty());
         HX_CHECK(sorted_m_.size() < none);
         // Small leaves may force growth, but indices survive it and reserving for five-point
         // leaves would waste space on balanced clouds.
-        nodes_.reserve(2 * (sorted_m_.size() / leaf_count_max) + 1);
+        if constexpr (Fixed) {
+            static_assert(sizeof(Node) == 64);
+            nodes_.bind(work, 2 * ((n + 4) / 5) + 1, "nodes");
+        } else
+            nodes_.reserve(2 * (sorted_m_.size() / leaf_count_max) + 1);
         nodes_.push_back({{}, {}, 0, static_cast<u32>(sorted_m_.size()), none});
+        if constexpr (Fixed)
+            if (work.exhausted) return;
         std::array<u32, depth_max> pending{};
         u32 size = 1;
         while (size > 0) {
@@ -50,7 +61,8 @@ public:
             Vec3d high_m = low_m;
             for (auto p = begin; p != begin + count; ++p) {
                 low_m = {std::min(low_m.x, p->x), std::min(low_m.y, p->y), std::min(low_m.z, p->z)};
-                high_m = {std::max(high_m.x, p->x), std::max(high_m.y, p->y), std::max(high_m.z, p->z)};
+                high_m = {std::max(high_m.x, p->x), std::max(high_m.y, p->y),
+                          std::max(high_m.z, p->z)};
             }
             nodes_[node].low_m = low_m;
             nodes_[node].high_m = high_m;
@@ -69,6 +81,8 @@ public:
             nodes_[node].left = static_cast<u32>(nodes_.size());
             nodes_.push_back({{}, {}, first, left_count, none});
             nodes_.push_back({{}, {}, first + left_count, count - left_count, none});
+            if constexpr (Fixed)
+                if (work.exhausted) return;
             HX_ASSERT(size + 2 <= depth_max);
             pending[size++] = nodes_[node].left;
             pending[size++] = nodes_[node].left + 1;
@@ -96,20 +110,19 @@ public:
         return best_m;
     }
 
-private:
+  private:
     // Small leaves limit exact dot products when a face touches only a corner of a bound.
     static constexpr u32 leaf_count_max = 16;
     // Each split removes at least a quarter from either child's range, so 2^31 points
     // need at most 66 splits to reach a leaf. The walk keeps a sibling per level.
     static constexpr u32 depth_max = 72;
 
-    static u32 split(std::vector<Vec3d>::iterator begin, u32 count, f64 Vec3d::*axis,
-                     f64 midpoint_m) {
+    static u32 split(auto begin, u32 count, f64 Vec3d::* axis, f64 midpoint_m) {
         // A midpoint avoids selection on well-spread points. A median limits the depth
         // when duplicates or isolated points make the midpoint split too uneven.
         const auto end = begin + count;
-        const auto middle = std::partition(
-            begin, end, [=](const Vec3d& p) { return p.*axis < midpoint_m; });
+        const auto middle =
+            std::partition(begin, end, [=](const Vec3d& p) { return p.*axis < midpoint_m; });
         const u32 left_count = static_cast<u32>(middle - begin);
         const u32 child_count_min = (count + 3) / 4;
         if (left_count >= child_count_min && count - left_count >= child_count_min) {
@@ -135,17 +148,49 @@ private:
                std::max(d.z * node.low_m.z, d.z * node.high_m.z);
     }
 
-    std::vector<Node> nodes_;
-    std::vector<Vec3d> sorted_m_;
+    Array<Fixed, Node> nodes_;
+    Array<Fixed, Vec3d> sorted_m_;
 };
 
 }
 
-bool Builder::write(std::span<const Vec3> points_m, ConvexHull& hull) {
+template <bool Fixed>
+bool Builder<Fixed>::fits(const ConvexHullSpans& output) {
+    std::ranges::fill(conflict_next_, none);
+    usize vertices = 0, faces = 0, edges = 0;
+    for (const Face& face : faces_) {
+        if (face.is_removed) continue;
+        ++faces;
+        u32 edge = face.first_edge;
+        do {
+            ++edges;
+            u32& seen = conflict_next_[edges_[edge].start];
+            if (seen == none) {
+                seen = 0;
+                ++vertices;
+            }
+            edge = edges_[edge].next;
+        } while (edge != face.first_edge);
+    }
+    if (vertices > work_.vertices) {
+        work_.exhausted = true;
+        return false;
+    }
+    return vertices <= output.vertices_m.size() &&
+           (output.point_indices.empty() || vertices <= output.point_indices.size()) &&
+           faces <= output.faces.size() && edges <= output.half_edges.size();
+}
+
+template <bool Fixed>
+bool Builder<Fixed>::write(std::span<const Vec3> points_m, Hull& hull) {
     HX_ASSERT(points_m.size() == points_m_.size());
     // The conflict links are no longer needed and become the point-to-vertex map.
     std::ranges::fill(conflict_next_, none);
-    std::vector<u32> edge_output(edges_.size(), none);
+    Array<Fixed, u32> edge_output;
+    if constexpr (Fixed) edge_output.bind(work_, work_.edges(), "edge_output");
+    edge_output.assign(edges_.size(), none);
+    if constexpr (Fixed)
+        if (work_.exhausted) return false;
     for (u32 face = 0; face < faces_.size(); ++face) {
         if (faces_[face].is_removed) continue;
         const u32 face_index = static_cast<u32>(hull.faces.size());
@@ -181,21 +226,29 @@ bool Builder::write(std::span<const Vec3> points_m, ConvexHull& hull) {
     return write_planes(hull);
 }
 
-bool Builder::write_planes(ConvexHull& hull) const {
+template <bool Fixed>
+bool Builder<Fixed>::write_planes(Hull& hull) const {
     const usize vertex_count = hull.vertices_m.size();
-    std::vector<u32> outgoing(vertex_count, none);
+    Array<Fixed, u32> outgoing;
+    if constexpr (Fixed) outgoing.bind(work_, work_.vertices, "outgoing");
+    outgoing.assign(vertex_count, none);
+    if constexpr (Fixed)
+        if (work_.exhausted) return false;
     for (u32 edge = 0; edge < hull.half_edges.size(); ++edge) {
         u32& first = outgoing[hull.half_edges[edge].vertex_index];
         if (first == none) first = edge;
     }
     // A vertex-limited hull leaves points outside by design, so its planes cover only vertices.
-    std::optional<PointTree> tree;
+    std::optional<PointTree<Fixed>> tree;
     if (!is_vertex_count_limited_) {
-        std::vector<Vec3d> others_m;
+        Array<Fixed, Vec3d> others_m;
+        if constexpr (Fixed) others_m.bind(work_, points_m_.size(), "others");
         for (u32 point = 0; point < points_m_.size(); ++point) {
             if (conflict_next_[point] == none) others_m.push_back(points_m_[point]);
         }
-        if (!others_m.empty()) tree.emplace(std::move(others_m));
+        if (!others_m.empty()) tree.emplace(std::move(others_m), work_, points_m_.size());
+        if constexpr (Fixed)
+            if (work_.exhausted) return false;
     }
     const auto vertex_m = [&](u32 vertex) { return points_m_[hull.point_indices[vertex]]; };
     for (ConvexHullFace& face : hull.faces) {
@@ -235,6 +288,9 @@ bool Builder::write_planes(ConvexHull& hull) const {
     }
     return true;
 }
+template bool Builder<true>::fits(const ConvexHullSpans&);
+template bool Builder<true>::write(std::span<const Vec3>, FixedHull&);
+template bool Builder<false>::write(std::span<const Vec3>, ConvexHull&);
 }
 
 namespace hx::math {
@@ -269,7 +325,7 @@ u32 furthest_point(std::span<const Vec3d> points_m, Measure measure) {
 }
 
 std::expected<std::array<u32, 4>, ConvexHullError> find_simplex(std::span<const Vec3d> points_m,
-                                                                 f64 tolerance_m) {
+                                                                f64 tolerance_m) {
     const u32 a = furthest_point(points_m, [](const Vec3d& p) { return length_squared(p); });
     const Vec3d pa = points_m[a];
     const u32 b = furthest_point(points_m, [&](const Vec3d& p) { return length_squared(p - pa); });
@@ -299,43 +355,144 @@ std::expected<std::array<u32, 4>, ConvexHullError> find_simplex(std::span<const 
 
 }
 
-std::expected<ConvexHull, ConvexHullError> build_convex_hull(std::span<const Vec3> points_m,
-                                                             const ConvexHullOptions& options) {
+static_assert(static_cast<u8>(ConvexHullError::too_few_points) ==
+              static_cast<u8>(ConvexHullIntoError::too_few_points));
+static_assert(static_cast<u8>(ConvexHullError::non_finite_point) ==
+              static_cast<u8>(ConvexHullIntoError::non_finite_point));
+static_assert(static_cast<u8>(ConvexHullError::coincident_points) ==
+              static_cast<u8>(ConvexHullIntoError::coincident_points));
+static_assert(static_cast<u8>(ConvexHullError::collinear_points) ==
+              static_cast<u8>(ConvexHullIntoError::collinear_points));
+static_assert(static_cast<u8>(ConvexHullError::coplanar_points) ==
+              static_cast<u8>(ConvexHullIntoError::coplanar_points));
+static_assert(static_cast<u8>(ConvexHullError::out_of_range) ==
+              static_cast<u8>(ConvexHullIntoError::out_of_range));
+static_assert(static_cast<u8>(ConvexHullError::numerical_failure) ==
+              static_cast<u8>(ConvexHullIntoError::numerical_failure));
+
+ConvexHullSizes convex_hull_sizes(usize n, const ConvexHullOptions& options) noexcept {
+    if (n < 4) return {};
+    HX_CHECK(options.vertex_count_max >= 4);
+    const usize w = std::min<usize>(n, options.vertex_count_max);
+    constexpr usize max = std::numeric_limits<usize>::max();
+    // Two wide copies, three index lists, two flags and at most two nodes per five points.
+    using hull_detail::padded;
+    usize base = max;
+    if (n <= max / 62) {
+        const usize linear = 62 * n;
+        const usize extra =
+            3 * (padded(4 * n) - 4 * n) + 2 * (padded(n) - n) + 64 * (2 * ((n + 4) / 5) + 1);
+        if (extra <= max - linear) base = linear + extra;
+    }
+    // A face slot includes a free index, two heap entries, six work lists and a walk
+    // step. An edge slot includes free and output indices and a horizon entry. The
+    // constant terms in 4W-10 and 12W-30 cover rounding of the two vertex maps.
+    constexpr usize per_vertex = 4 * (112 + 4 + 32 + 24 + 8) + 12 * (16 + 8 + 12) + 8;
+    const usize bytes = w > (max - base) / per_vertex ? max : base + w * per_vertex;
+    return {w, 2 * w - 4, 6 * w - 12, base, per_vertex, bytes, hull_detail::alignment};
+}
+
+namespace {
+template <bool Fixed>
+std::expected<void, ConvexHullIntoError>
+construct(std::span<const Vec3> points_m, const ConvexHullOptions& options,
+          hull_detail::Workspace& work, typename hull_detail::Builder<Fixed>::Hull& hull,
+          const ConvexHullSpans& output) {
+    using Error = ConvexHullIntoError;
     HX_CHECK(options.vertex_count_max >= 4);
     HX_CHECK(std::isfinite(options.tolerance_m));
     HX_CHECK(options.tolerance_m >= 0.0f);
     HX_CHECK(points_m.size() <= point_count_max);
-    if (points_m.size() < 4) return std::unexpected(ConvexHullError::too_few_points);
-    std::vector<Vec3d> wide_m;
-    wide_m.reserve(points_m.size());
+    if (points_m.size() < 4) return std::unexpected(Error::too_few_points);
+    hull_detail::Array<Fixed, Vec3d> wide_m;
+    if constexpr (Fixed)
+        wide_m.bind(work, points_m.size(), "wide");
+    else
+        wide_m.reserve(points_m.size());
     for (const Vec3 p : points_m) {
-        if (!is_finite(p)) return std::unexpected(ConvexHullError::non_finite_point);
+        if (!is_finite(p)) return std::unexpected(Error::non_finite_point);
         wide_m.push_back(to_f64(p));
     }
+    if (work.exhausted) return std::unexpected(Error::scratch_exhausted);
     const f64 precision_m = precision_for(wide_m);
-    if (!(precision_m > 0.0)) return std::unexpected(ConvexHullError::coincident_points);
+    if (!(precision_m > 0.0)) return std::unexpected(Error::coincident_points);
     const f64 tolerance_m = std::max(static_cast<f64>(options.tolerance_m), precision_m);
     const auto simplex = find_simplex(wide_m, tolerance_m);
-    if (!simplex) return std::unexpected(simplex.error());
-    std::optional<hull_detail::Builder> builder;
-    builder.emplace(wide_m, tolerance_m, precision_m, tolerance_m);
+    if (!simplex) return std::unexpected(static_cast<Error>(simplex.error()));
+    const auto initial = work;
+    std::optional<hull_detail::Builder<Fixed>> builder;
+    builder.emplace(wide_m, tolerance_m, precision_m, tolerance_m, work);
     if (!builder->build(*simplex, options.vertex_count_max)) {
-        if (tolerance_m == precision_m) return std::unexpected(ConvexHullError::numerical_failure);
+        if (work.exhausted) return std::unexpected(Error::scratch_exhausted);
+        if (tolerance_m == precision_m) return std::unexpected(Error::numerical_failure);
         // On thin inputs, coarse merges can flatten a hull that passed the 3D simplex test.
         // Keep the point tolerance and vertex cap; only tighten how flat merged faces must be.
-        builder.emplace(wide_m, tolerance_m, precision_m, precision_m);
+        work = initial;
+        builder.emplace(wide_m, tolerance_m, precision_m, precision_m, work);
         if (!builder->build(*simplex, options.vertex_count_max)) {
-            return std::unexpected(ConvexHullError::numerical_failure);
+            if (work.exhausted) return std::unexpected(Error::scratch_exhausted);
+            return std::unexpected(Error::numerical_failure);
         }
     }
-    if (!(tolerance_m <= hull_detail::f32_max)) return std::unexpected(ConvexHullError::out_of_range);
-    ConvexHull hull{};
+    if (!(tolerance_m <= hull_detail::f32_max)) return std::unexpected(Error::out_of_range);
+
+    if (work.exhausted) return std::unexpected(Error::scratch_exhausted);
+    if constexpr (Fixed) {
+        if (!builder->fits(output))
+            return std::unexpected(work.exhausted ? Error::scratch_exhausted
+                                                  : Error::output_too_small);
+        hull.vertices_m.output(output.vertices_m, work.exhausted);
+        hull.faces.output(output.faces, work.exhausted);
+        hull.half_edges.output(output.half_edges, work.exhausted);
+        hull.point_indices.bind(work, work.vertices, "indices");
+        if (work.exhausted) return std::unexpected(Error::scratch_exhausted);
+    }
     hull.tolerance_m = hull_detail::round_up_to_f32(tolerance_m);
     hull.is_vertex_count_limited = builder->is_vertex_count_limited();
-    if (!builder->write(points_m, hull)) return std::unexpected(ConvexHullError::out_of_range);
+    const bool written = builder->write(points_m, hull);
+    if (work.exhausted) return std::unexpected(Error::scratch_exhausted);
+    if (!written) return std::unexpected(Error::out_of_range);
     HX_ASSERT(hull.vertices_m.size() >= 4);
     HX_ASSERT(hull.vertices_m.size() + hull.faces.size() == hull.half_edges.size() / 2 + 2);
+    return {};
+}
+}
+
+std::expected<ConvexHull, ConvexHullError> build_convex_hull(std::span<const Vec3> points_m,
+                                                             const ConvexHullOptions& options) {
+    hull_detail::Workspace work{};
+    ConvexHull hull{};
+    const auto result = construct<false>(points_m, options, work, hull, {});
+    if (!result) return std::unexpected(static_cast<ConvexHullError>(result.error()));
     return hull;
 }
 
+std::expected<ConvexHullCounts, ConvexHullIntoError>
+hull_detail::build_into(std::span<const Vec3> points_m, const ConvexHullSpans& output,
+                        std::span<std::byte> scratch, const ConvexHullOptions& options,
+                        PoolReport* report) {
+    if (points_m.size() < 4) return std::unexpected(ConvexHullIntoError::too_few_points);
+    const auto sizes = convex_hull_sizes(points_m.size(), options);
+    HX_CHECK(reinterpret_cast<std::uintptr_t>(scratch.data()) % sizes.scratch_alignment == 0);
+    const usize available = scratch.size() - std::min(scratch.size(), sizes.scratch_bytes_base);
+    const usize slots =
+        std::min(sizes.vertex_count_max, available / sizes.scratch_bytes_per_vertex);
+    if (slots < 4 || points_m.size() > point_count_max)
+        return std::unexpected(ConvexHullIntoError::scratch_exhausted);
+    Workspace work{scratch, slots, report};
+    FixedHull hull{};
+    const auto result = construct<true>(points_m, options, work, hull, output);
+    if (!result) return std::unexpected(result.error());
+    if (!output.point_indices.empty())
+        std::ranges::copy(hull.point_indices, output.point_indices.begin());
+    return ConvexHullCounts{
+        static_cast<u32>(hull.vertices_m.size()), static_cast<u32>(hull.faces.size()),
+        static_cast<u32>(hull.half_edges.size()), hull.tolerance_m, hull.is_vertex_count_limited};
+}
+
+std::expected<ConvexHullCounts, ConvexHullIntoError>
+build_convex_hull_into(std::span<const Vec3> points_m, const ConvexHullSpans& output,
+                       std::span<std::byte> scratch, const ConvexHullOptions& options) {
+    return hull_detail::build_into(points_m, output, scratch, options, nullptr);
+}
 }

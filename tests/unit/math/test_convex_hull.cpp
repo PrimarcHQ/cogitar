@@ -1,14 +1,20 @@
 #include "cogitar/math/convex_hull.hpp"
 #include "cogitar/math/vecd.hpp"
-#include "hx/test/test.hpp"
+#include "convex_hull_builder.hpp"
 #include "convex_hull_clouds.hpp"
+#include "hx/test/child.hpp"
+#include "hx/test/test.hpp"
 #include "sample_random.hpp"
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
+#include <cstddef>
+#include <cstdio>
 #include <limits>
 #include <numbers>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -42,7 +48,8 @@ void check_hull(const Points& points, const ConvexHull& hull,
     }
     std::vector<u32> vertex_use(vertex_count, 0);
     Vec3d inside_m{0.0, 0.0, 0.0};
-    for (const Vec3 v : hull.vertices_m) inside_m = inside_m + to_f64(v);
+    for (const Vec3 v : hull.vertices_m)
+        inside_m = inside_m + to_f64(v);
     inside_m = inside_m / static_cast<f64>(vertex_count);
     u32 expected_first = 0;
     for (u32 f = 0; f < face_count; ++f) {
@@ -98,7 +105,8 @@ void check_hull(const Points& points, const ConvexHull& hull,
     }
     CHECK(std::isfinite(hull.tolerance_m));
     CHECK(expected_first == half_edge_count);
-    for (const u32 use : vertex_use) CHECK(use >= 3);
+    for (const u32 use : vertex_use)
+        CHECK(use >= 3);
     const f64 tolerance_m = static_cast<f64>(hull.tolerance_m);
     f64 point_excess_m = -std::numeric_limits<f64>::max();
     f64 vertex_excess_m = -std::numeric_limits<f64>::max();
@@ -180,13 +188,16 @@ TEST_CASE("convex_hull_of_cube_with_interior_and_face_points_merges_six_quads") 
     Points points = cube_corners(0.5f);
     test::MathRandom random(0x51c0u);
     for (u32 i = 0; i < 2000; ++i) {
-        points.push_back(Vec3{signed_unit(random), signed_unit(random), signed_unit(random)} * 0.5f);
+        points.push_back(Vec3{signed_unit(random), signed_unit(random), signed_unit(random)} *
+                         0.5f);
     }
     // Points on faces and edges are coplanar with the corners and must not add vertices.
-    for (const Vec3 p : cube_surface(2000, 0.5f, 0x5eedu)) points.push_back(p);
+    for (const Vec3 p : cube_surface(2000, 0.5f, 0x5eedu))
+        points.push_back(p);
     const ConvexHull hull = build_ok(points);
     check_unit_cube_faces(hull, 0.5f);
-    for (const u32 index : hull.point_indices) CHECK(index < 8);
+    for (const u32 index : hull.point_indices)
+        CHECK(index < 8);
     check_hull(points, hull);
 }
 
@@ -216,7 +227,8 @@ TEST_CASE("convex_hull_of_icosahedron_has_twenty_triangles") {
 TEST_CASE("convex_hull_ignores_duplicate_points") {
     Points points;
     for (u32 copy = 0; copy < 4; ++copy) {
-        for (const Vec3 p : cube_corners(2.0f)) points.push_back(p);
+        for (const Vec3 p : cube_corners(2.0f))
+            points.push_back(p);
     }
     const ConvexHull hull = build_ok(points);
     check_unit_cube_faces(hull, 2.0f);
@@ -238,7 +250,8 @@ TEST_CASE("convex_hull_far_from_origin_scales_its_tolerance") {
         points.push_back(Vec3{signed_unit(random), signed_unit(random), signed_unit(random)});
     }
     const Vec3 offset_m{1.0e4f, -2.0e4f, 3.0e4f};
-    for (Vec3& p : points) p += offset_m;
+    for (Vec3& p : points)
+        p += offset_m;
     const ConvexHull hull = build_ok(points);
     // f32 spacing at 3e4 m is about 2 mm, so the floor follows the coordinates.
     CHECK(hull.tolerance_m > 1.0e-2f);
@@ -253,6 +266,7 @@ TEST_CASE("convex_hull_of_random_clouds_contains_every_point") {
         const char* name;
         Points points;
     };
+
     std::vector<Cloud> clouds;
     for (const u32 count : {4u, 5u, 16u, 100u, 1000u, 10000u}) {
         clouds.push_back({"sphere", sphere_surface(count, 1.0f, 0x100u + count)});
@@ -367,17 +381,17 @@ TEST_CASE("convex_hull_merges_keep_every_face_convex") {
 
 TEST_CASE("convex_hull_reports_planes_beyond_f32_range") {
     const f32 big = std::numeric_limits<f32>::max();
-    const Points points{{big, big, big},
-                        {big * 0.9f, big, big},
-                        {big, big * 0.9f, big},
-                        {big, big, big * 0.9f}};
+    const Points points{
+        {big, big, big}, {big * 0.9f, big, big}, {big, big * 0.9f, big}, {big, big, big * 0.9f}};
     // The outward plane of the near corner lies sqrt(3) * FLT_MAX from the origin.
     CHECK(build_error(points) == ConvexHullError::out_of_range);
     // Halving every coordinate brings every plane offset back inside f32 range.
     Points halved = points;
-    for (Vec3& p : halved) p = p * 0.5f;
+    for (Vec3& p : halved)
+        p = p * 0.5f;
     const ConvexHull hull = build_ok(halved);
-    for (const ConvexHullFace& face : hull.faces) CHECK(std::isfinite(face.plane.distance_m));
+    for (const ConvexHullFace& face : hull.faces)
+        CHECK(std::isfinite(face.plane.distance_m));
 }
 
 TEST_CASE("convex_hull_vertex_limit_keeps_a_valid_hull_of_input_points") {
@@ -410,7 +424,8 @@ TEST_CASE("convex_hull_reports_degenerate_input") {
     CHECK(build_error(Points(10, Vec3{0, 0, 0})) == ConvexHullError::coincident_points);
     CHECK(build_error(Points(10, Vec3{3, -4, 5})) == ConvexHullError::coincident_points);
     Points line;
-    for (u32 i = 0; i < 20; ++i) line.push_back(Vec3{1, 2, 3} + Vec3{1, -1, 2} * static_cast<f32>(i));
+    for (u32 i = 0; i < 20; ++i)
+        line.push_back(Vec3{1, 2, 3} + Vec3{1, -1, 2} * static_cast<f32>(i));
     CHECK(build_error(line) == ConvexHullError::collinear_points);
     Points plane;
     for (u32 i = 0; i < 100; ++i) {
@@ -425,3 +440,178 @@ TEST_CASE("convex_hull_reports_degenerate_input") {
     CHECK(build_error(slab, {.tolerance_m = 1.0e-3f}) == ConvexHullError::coplanar_points);
     check_hull(slab, build_ok(slab, {.tolerance_m = 1.0e-5f}));
 }
+
+namespace {
+bool same(f32 a, f32 b) {
+    return std::bit_cast<u32>(a) == std::bit_cast<u32>(b);
+}
+
+bool same(Vec3 a, Vec3 b) {
+    return same(a.x, b.x) && same(a.y, b.y) && same(a.z, b.z);
+}
+
+void compare(const ConvexHull& hull, const ConvexHullSpans& output,
+             const ConvexHullCounts& counts) {
+    REQUIRE(counts.vertex_count == hull.vertices_m.size());
+    REQUIRE(counts.face_count == hull.faces.size());
+    REQUIRE(counts.half_edge_count == hull.half_edges.size());
+    CHECK(same(counts.tolerance_m, hull.tolerance_m));
+    CHECK(counts.is_vertex_count_limited == hull.is_vertex_count_limited);
+    for (usize i = 0; i < counts.vertex_count; ++i) {
+        REQUIRE(same(hull.vertices_m[i], output.vertices_m[i]));
+        if (!output.point_indices.empty())
+            REQUIRE(hull.point_indices[i] == output.point_indices[i]);
+    }
+    for (usize i = 0; i < counts.face_count; ++i) {
+        const auto& a = hull.faces[i];
+        const auto& b = output.faces[i];
+        REQUIRE(a.first_half_edge_index == b.first_half_edge_index);
+        REQUIRE(a.half_edge_count == b.half_edge_count);
+        REQUIRE(same(a.plane.normal, b.plane.normal));
+        REQUIRE(same(a.plane.distance_m, b.plane.distance_m));
+    }
+    for (usize i = 0; i < counts.half_edge_count; ++i) {
+        const auto& a = hull.half_edges[i];
+        const auto& b = output.half_edges[i];
+        REQUIRE(a.vertex_index == b.vertex_index);
+        REQUIRE(a.twin_index == b.twin_index);
+        REQUIRE(a.next_index == b.next_index);
+        REQUIRE(a.face_index == b.face_index);
+    }
+}
+}
+
+TEST_CASE("convex_hull_into_matches_the_vector_path") {
+    hull_detail::PoolReport peak{};
+    visit_hull_inputs([&](const Points& points, const ConvexHullOptions& options) {
+        CAPTURE(points.size());
+        const auto owned = build_convex_hull(points, options);
+        HullBuffers buffers(convex_hull_sizes(points.size(), options));
+        const auto result =
+            build_convex_hull_into(points, buffers.output(), buffers.scratch, options);
+        REQUIRE(owned.has_value() == result.has_value());
+        if (owned)
+            compare(*owned, buffers.output(), *result);
+        else
+            CHECK(static_cast<u8>(result.error()) == static_cast<u8>(owned.error()));
+        hull_detail::PoolReport report{};
+        const auto measured =
+            hull_detail::build_into(points, buffers.output(), buffers.scratch, options, &report);
+        CHECK(measured.has_value() == owned.has_value());
+        for (usize i = 0; i < peak.size(); ++i) {
+            const auto& pool = report[i];
+            if (pool.name &&
+                (!peak[i].name || pool.peak * peak[i].capacity > peak[i].peak * pool.capacity))
+                peak[i] = pool;
+        }
+    });
+    for (const auto& pool : peak)
+        if (pool.name) std::printf("%s %zu/%zu\n", pool.name, pool.peak, pool.capacity);
+}
+
+TEST_CASE("convex_hull_into_checks_final_counts_not_input_size") {
+    std::array<Vec3, 64> vertices{};
+    std::array<ConvexHullFace, 124> faces{};
+    std::array<ConvexHullHalfEdge, 372> edges{};
+    const ConvexHullSpans output{vertices, {}, faces, edges};
+    Points points = sphere_surface(64, 1, 123);
+    points.resize(1000, Vec3{});
+    std::vector<std::byte> scratch(convex_hull_sizes(points.size()).scratch_bytes);
+    const auto result = build_convex_hull_into(points, output, scratch);
+    REQUIRE(result.has_value());
+    compare(build_ok(points), output, *result);
+    const auto too_many = build_convex_hull_into(sphere_surface(1000, 1, 123), output, scratch);
+    REQUIRE_FALSE(too_many.has_value());
+    CHECK(too_many.error() == ConvexHullIntoError::output_too_small);
+    std::array<u32, 63> map{};
+    for (auto short_span : {ConvexHullSpans{output.vertices_m.first(63), {}, faces, edges},
+                            ConvexHullSpans{vertices, map, faces, edges},
+                            ConvexHullSpans{vertices, {}, output.faces.first(123), edges},
+                            ConvexHullSpans{vertices, {}, faces, output.half_edges.first(371)}}) {
+        const auto short_result = build_convex_hull_into(points, short_span, scratch);
+        REQUIRE_FALSE(short_result.has_value());
+        CHECK(short_result.error() == ConvexHullIntoError::output_too_small);
+    }
+}
+
+TEST_CASE("convex_hull_into_reports_scratch_exhausted") {
+    const auto points = sphere_surface(1000, 1, 321);
+    const auto sizes = convex_hull_sizes(points.size());
+    HullBuffers buffers(sizes);
+    const usize bytes = sizes.scratch_bytes_base + 4 * sizes.scratch_bytes_per_vertex;
+    std::ranges::fill(buffers.scratch, std::byte{0xab});
+    auto space = std::span(buffers.scratch);
+    for (usize n : {usize{0}, bytes - 1, bytes}) {
+        const auto result = build_convex_hull_into(points, buffers.output(), space.first(n));
+        REQUIRE_FALSE(result.has_value());
+        CHECK(result.error() == ConvexHullIntoError::scratch_exhausted);
+        CHECK(std::ranges::all_of(space.subspan(n),
+                                  [](std::byte b) { return b == std::byte{0xab}; }));
+    }
+    REQUIRE(build_convex_hull_into(points, buffers.output(), space).has_value());
+}
+
+TEST_CASE("convex_hull_into_has_a_reproducible_retry_boundary") {
+    const Points points{{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {0, 1, 0}, {-1, -1, 0}};
+    constexpr usize boundary = 6320;
+    const auto sizes = convex_hull_sizes(points.size());
+    REQUIRE(sizes.scratch_bytes == boundary);
+    HullBuffers buffers(sizes);
+    alignas(8) std::array<std::byte, boundary + 8> raw{};
+    for (usize offset : {0u, 8u}) {
+        const auto space = std::span(raw).subspan(offset, boundary);
+        const auto short_work =
+            build_convex_hull_into(points, buffers.output(), space.first(boundary - 1));
+        REQUIRE_FALSE(short_work.has_value());
+        CHECK(short_work.error() == ConvexHullIntoError::scratch_exhausted);
+        const auto retry = build_convex_hull_into(points, buffers.output(), space);
+        REQUIRE(retry.has_value());
+        CHECK(retry->vertex_count == 5);
+    }
+}
+
+TEST_CASE("convex_hull_sizes_bound_hulls_and_grow_monotonically") {
+    for (usize n = 0; n < 4; ++n) {
+        const auto [v, f, e, b, p, s, a] = convex_hull_sizes(n);
+        CHECK((v | f | e | b | p | s | a) == 0);
+    }
+    for (u32 n = 4; n <= 256; ++n) {
+        const auto sizes = convex_hull_sizes(n);
+        CHECK(sizes.scratch_bytes >= convex_hull_sizes(n - 1).scratch_bytes);
+        CHECK(convex_hull_sizes(256, {n}).scratch_bytes <=
+              convex_hull_sizes(256, {n + 1}).scratch_bytes);
+    }
+    constexpr auto max = std::numeric_limits<usize>::max();
+    CHECK(convex_hull_sizes(max).scratch_bytes == max);
+    const auto sizes = convex_hull_sizes(64);
+    CHECK(sizes.vertex_count_max == 64);
+    CHECK(sizes.face_count_max == 124);
+    CHECK(sizes.half_edge_count_max == 372);
+    CHECK(sizes.scratch_alignment <= alignof(std::max_align_t));
+    const auto hull = build_ok(sphere_surface(64, 1, 123));
+    CHECK(hull.faces.size() == sizes.face_count_max);
+    CHECK(hull.half_edges.size() == sizes.half_edge_count_max);
+}
+
+TEST_CASE("convex_hull_into_ignores_scratch_contents_and_extra_space") {
+    const auto points = clusters(1000, 23);
+    const auto owned = build_ok(points);
+    const auto sizes = convex_hull_sizes(points.size());
+    for (usize factor : {1u, 2u}) {
+        HullBuffers buffers(sizes);
+        buffers.scratch.assign(factor * sizes.scratch_bytes, std::byte{0xff});
+        const auto result = build_convex_hull_into(points, buffers.output(), buffers.scratch);
+        REQUIRE(result.has_value());
+        compare(owned, buffers.output(), *result);
+    }
+}
+#if defined(HX_POSIX)
+TEST_CASE("convex_hull_into_checks_scratch_alignment") {
+    CHECK(child_rejects([] {
+        const auto points = sphere_surface(10, 1, 42);
+        HullBuffers buffers(convex_hull_sizes(points.size()));
+        (void)build_convex_hull_into(points, buffers.output(),
+                                     std::span(buffers.scratch).subspan(1));
+    }));
+}
+#endif

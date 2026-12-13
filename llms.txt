@@ -23,7 +23,7 @@
 - [fast_transcendental.hpp](include/cogitar/math/fast_transcendental.hpp): opt-in faster, less exact versions
 - [geometry.hpp](include/cogitar/math/geometry.hpp): AABBs, spheres, planes, frusta, ray and overlap tests
 - [bvh.hpp](include/cogitar/math/bvh.hpp): dynamic AABB tree
-- [convex_hull.hpp](include/cogitar/math/convex_hull.hpp): 3D convex hulls
+- [convex_hull.hpp](include/cogitar/math/convex_hull.hpp): 3D convex hulls with owning or caller-provided storage
 - [triangulation.hpp](include/cogitar/math/triangulation.hpp): polygon and Delaunay triangulation
 - [transform_batch.hpp](include/cogitar/math/transform_batch.hpp): batch point and direction transforms
 - [skinning_batch.hpp](include/cogitar/math/skinning_batch.hpp): batch skinning
