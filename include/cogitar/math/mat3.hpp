@@ -14,6 +14,22 @@ struct Mat3d {
     Vec3d columns[3];
 };
 
+using Mat3f = Mat3;
+
+struct Eigen3 {
+    Vec3 values;
+    Mat3 vectors;
+};
+
+struct Eigen3d {
+    Vec3d values;
+    Mat3d vectors;
+};
+
+// Upper triangle only. Columns form a right-handed basis in descending eigenvalue order.
+[[nodiscard]] Eigen3 eigen_symmetric(const Mat3f& m) noexcept;
+[[nodiscard]] Eigen3d eigen_symmetric(const Mat3d& m) noexcept;
+
 static_assert(sizeof(Mat3) == 36 && sizeof(Mat3d) == 72);
 
 inline constexpr Mat3 mat3_identity{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
