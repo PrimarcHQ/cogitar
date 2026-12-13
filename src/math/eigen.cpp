@@ -1,3 +1,4 @@
+#include "cogitar/base/assert.hpp"
 #include "cogitar/math/mat3.hpp"
 
 #include <algorithm>
@@ -15,9 +16,12 @@ Result decompose(const M& m, M basis) noexcept {
     T d[]{x.x, y.y, z.z};
     // Each coupling is indexed by the axis outside its plane.
     T off[]{z.y, z.x, y.x};
+    HX_ASSERT(std::isfinite(x.x) && std::isfinite(y.y) && std::isfinite(z.z));
+    HX_ASSERT(std::isfinite(z.y) && std::isfinite(z.x) && std::isfinite(y.x));
     const T peak = std::max({std::abs(x.x), std::abs(y.y), std::abs(z.z),
                              std::abs(z.y), std::abs(z.x), std::abs(y.x)});
-    // Power-of-two scaling protects both squared norms without rounding normal entries.
+    // Power-of-two scaling protects both squared norms. Entries that round into
+    // the subnormal range are already below the rotation tolerance.
     int exponent = 0;
     if (off[0] != 0 || off[1] != 0 || off[2] != 0) {
         std::frexp(peak, &exponent);

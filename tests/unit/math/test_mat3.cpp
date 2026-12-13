@@ -149,6 +149,22 @@ TEST_CASE_TEMPLATE("eigen reads only the upper triangle and splits a coupled pai
     check_eigen(a);
 }
 
+#if HX_ASSERT_LEVEL >= 1 && defined(HX_POSIX)
+TEST_CASE_TEMPLATE("eigen rejects non-finite upper triangle entries", M, Mat3f, Mat3d) {
+    using T = decltype(M{}.columns[0].x);
+    CHECK(hx::test::child_rejects([] {
+        M m = diagonal<M>(1, 2, 3);
+        m.columns[2].y = std::numeric_limits<T>::quiet_NaN();
+        (void)eigen_symmetric(m);
+    }));
+    CHECK(hx::test::child_rejects([] {
+        M m = diagonal<M>(1, 2, 3);
+        m.columns[1].y = std::numeric_limits<T>::infinity();
+        (void)eigen_symmetric(m);
+    }));
+}
+#endif
+
 TEST_CASE_TEMPLATE("eigen keeps a basis for repeated moments", M, Mat3f, Mat3d) {
     check_eigen(M{});
     check_eigen(diagonal<M>(7, 7, 7));
