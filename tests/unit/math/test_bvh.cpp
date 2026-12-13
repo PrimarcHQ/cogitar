@@ -6,6 +6,7 @@
 #include "sample_random.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -13,6 +14,60 @@
 
 using namespace hx;
 using namespace hx::math;
+
+namespace hx::math {
+struct BvhLayoutTest {
+    // Queries cannot distinguish every parent link or slot. Mix fields, not padding or host bytes.
+    static u64 hash(const std::vector<Aabb>& boxes) {
+        Bvh tree({.margin_m = 0});
+        std::vector<u64> data;
+        for (usize i = 0; i < boxes.size(); ++i) data.push_back((u64{1} << 40) + i);
+        tree.build(boxes, data);
+        REQUIRE(tree.validate());
+        u64 value = 14695981039346656037ull;
+        const auto mix = [&](u64 word) { value = (value ^ word) * 1099511628211ull; };
+        for (const auto& node : tree.nodes_) {
+            for (Vec3 v : {node.box_m.min_m, node.box_m.max_m}) {
+                mix(std::bit_cast<u32>(v.x));
+                mix(std::bit_cast<u32>(v.y));
+                mix(std::bit_cast<u32>(v.z));
+            }
+            mix(node.parent);
+            mix(node.child1);
+            mix(node.child2);
+            mix(static_cast<u32>(node.height));
+            mix(node.user_data);
+        }
+        return value;
+    }
+};
+}
+
+// Reference layouts use input slots for leaves and left-first postorder for internal nodes.
+TEST_CASE("bvh_grid_splits_preserve_index_order_inside_each_cell") {
+    std::vector<Aabb> boxes;
+    for (int i = 0; i < 8; ++i) {
+        for (Vec3 p : {Vec3{16, 4, 0}, Vec3{0, 0, 0}, Vec3{16, 0, 0}, Vec3{0, 4, 0}})
+            boxes.push_back({p, p + Vec3{1, 1, 1}});
+    }
+    // Balanced X then Y: cell offsets 1, 3, 2, 0, each with stride four.
+    CHECK(BvhLayoutTest::hash(boxes) == 0xa3d575630d1401d2ull);
+}
+
+TEST_CASE("bvh_identical_boxes_split_into_contiguous_index_halves") {
+    const std::vector<Aabb> boxes(16, Aabb{{0, 0, 0}, {1, 1, 1}});
+    CHECK(BvhLayoutTest::hash(boxes) == 0xb30a4b85b5b49cb9ull);
+}
+
+TEST_CASE("bvh_depth_limit_median_breaks_centre_ties_on_both_sides") {
+    std::vector<Aabb> boxes;
+    const auto point = [&](f32 x) { boxes.push_back({{x, 0, 0}, {x, 0, 0}}); };
+    for (int x : {2, 1, 0, 1, 1, 0, 2, 1}) point(std::ldexp(static_cast<f32>(x), -122));
+    // Each outlier sits alone above the first bin. After 48 right leaves the balanced
+    // subtree must visit 2,5,1,3 | 4,7,0,6, including a tie across the median.
+    for (int e = -115; e <= 120; e += 5) point(std::ldexp(1.0f, e));
+    CHECK(BvhLayoutTest::hash(boxes) == 0x9b2202fc03bb7492ull);
+}
 
 namespace {
 

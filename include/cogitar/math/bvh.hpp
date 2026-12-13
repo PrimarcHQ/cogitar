@@ -104,6 +104,7 @@ public:
     [[nodiscard]] bool validate() const noexcept;
 
 private:
+    friend struct BvhLayoutTest;
     static constexpr u32 null_node = 0xffffffffu;
 
     // 48 bytes, so one node never straddles more than two cache lines and the box stays first.
@@ -129,7 +130,7 @@ private:
     void rotate(u32 node) noexcept;
     void swap_up(u32 down, u32 up) noexcept;
     void refit(u32 node) noexcept;
-    u32 build_range(u32* items, u32 count, u32 depth);
+    u32 build_range(u32* items, u32* scratch, u32 count, u32 depth);
     void replace_child(u32 parent, u32 old_child, u32 new_child) noexcept;
 
     // Stack for traversal with room for any practical height inline and a heap spill beyond it.
