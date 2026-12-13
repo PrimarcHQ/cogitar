@@ -94,7 +94,7 @@ without local timing reports, configure with `-DCOGITAR_TEST_TIMINGS=OFF`.
 | --- | --- |
 | Linux x64 and arm64 (aarch64) | Clang, GCC |
 | macOS x64 and arm64 | Clang, Apple Clang |
-| Windows x64 | MSVC and clang-cl (Git Bash for tier tests) |
+| Windows x64 | MSVC and clang-cl (tested under Wine; Git Bash required for tier tests on Windows) |
 
 ## Licence
 

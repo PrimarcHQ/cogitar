@@ -4,8 +4,9 @@
 #include "hx/test/test.hpp"
 
 #if defined(HX_PLATFORM_LINUX) && defined(HX_CPU_ARM)
-#include "../../../src/base/cpu/arm64.hpp"
+#include "base/cpu/arm64.hpp"
 #include <sys/auxv.h>
+#include <unistd.h>
 #endif
 
 #include <cstdlib>
@@ -30,6 +31,15 @@ hx::cpu::FeatureSet from_auxv() {
     });
 }
 
+}
+
+TEST_CASE("Linux arm64 falls back to build padding when the cache line is unavailable") {
+    long reported = 0;
+#ifdef _SC_LEVEL1_DCACHE_LINESIZE
+    reported = sysconf(_SC_LEVEL1_DCACHE_LINESIZE);
+#endif
+    const auto expected = reported > 0 ? static_cast<hx::usize>(reported) : HX_CACHE_LINE_BYTES;
+    CHECK(hx::cpu::detail::cache_line_bytes() == expected);
 }
 
 TEST_CASE("Linux arm64 does not infer optional features from absent or partial capabilities") {

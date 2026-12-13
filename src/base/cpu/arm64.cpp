@@ -5,6 +5,7 @@
 #include "cogitar/base/cpu.hpp"
 #include "cogitar/base/types.hpp"
 
+#include <arm_acle.h>
 #if defined(HX_PLATFORM_LINUX)
 #include <asm/hwcap.h>
 #include <sys/auxv.h>
@@ -20,9 +21,33 @@
 
 namespace hx::cpu {
 
+// GCC releases/gcc-{13,14,15}, gcc/config/aarch64/{arm_acle.h,aarch64-builtins.cc}
+// (read 2026-12-13): GCC 13 has FPCR builtins, 14 adds __arm_rsr64/__arm_wsr64,
+// and 15 adds __yield. Only the missing instructions need out-of-line assembly.
+#if defined(HX_PLATFORM_LINUX) && defined(HX_COMPILER_GCC) && __GNUC__ < 15
+extern "C" void cogitar_arm_yield() noexcept;
+#if __GNUC__ < 14
+extern "C" u64 cogitar_arm_counter() noexcept;
+extern "C" u64 cogitar_arm_frequency() noexcept;
+#endif
+#endif
+
 namespace detail {
 
 alignas(HX_CACHE_LINE_BYTES) constinit std::atomic<u64> g_feature_bits{0};
+
+#if defined(HX_PLATFORM_LINUX)
+// Linux line sizes vary. Report the observed size on demand without changing ABI padding.
+usize cache_line_bytes() noexcept {
+#ifdef _SC_LEVEL1_DCACHE_LINESIZE
+    const long bytes = sysconf(_SC_LEVEL1_DCACHE_LINESIZE);
+    if (bytes > 0) {
+        return static_cast<usize>(bytes);
+    }
+#endif
+    return HX_CACHE_LINE_BYTES;
+}
+#endif
 
 }
 
@@ -185,7 +210,11 @@ void write_stderr(std::string_view message) noexcept {
             write_stderr(entry.name);
         }
     }
+#if defined(HX_PLATFORM_MACOS)
+    write_stderr(". The ARM64 build needs Advanced SIMD (hw.optional.arm.AdvSIMD).\n");
+#else
     write_stderr(". The ARM64 build needs Advanced SIMD.\n");
+#endif
     _exit(baseline_missing_exit_code);
 }
 
@@ -197,16 +226,8 @@ void check_bits(u64 detected_bits, u64 required_bits) noexcept {
     g_startup_baseline_check_ran = true;
 }
 
+#if defined(HX_PLATFORM_MACOS)
 void check_cache_line() noexcept {
-#if defined(HX_PLATFORM_LINUX)
-    // Some libcs omit this query or return zero/-1. Keep the build padding in that case.
-    // A larger line can cause false sharing, not incorrect results.
-#ifdef _SC_LEVEL1_DCACHE_LINESIZE
-    if (sysconf(_SC_LEVEL1_DCACHE_LINESIZE) > HX_CACHE_LINE_BYTES) {
-        write_stderr("cogitar: L1 data cache lines exceed the build's cache padding.\n");
-    }
-#endif
-#else
     // The sysctl expects an eight-byte value.
     i64 line_bytes = 0;
     usize size_bytes = sizeof(line_bytes);
@@ -218,8 +239,8 @@ void check_cache_line() noexcept {
     }
     write_stderr("cogitar: hw.cachelinesize differs from the build's HX_CACHE_LINE_BYTES.\n");
     _exit(baseline_missing_exit_code);
-#endif
 }
+#endif
 
 }
 
@@ -268,16 +289,20 @@ bool startup_baseline_check_ran() noexcept {
     return g_startup_baseline_check_ran;
 }
 
-// GCC versions without the ACLE system-register intrinsics also support these instructions.
 u64 ticks() noexcept {
-    u64 counter;
-    asm volatile("mrs %0, cntvct_el0" : "=r"(counter));
-    return counter;
+#if defined(HX_PLATFORM_LINUX) && defined(HX_COMPILER_GCC) && __GNUC__ < 14
+    return cogitar_arm_counter();
+#else
+    return __arm_rsr64("cntvct_el0");
+#endif
 }
 
 u64 ticks_per_s() noexcept {
-    u64 frequency;
-    asm volatile("mrs %0, cntfrq_el0" : "=r"(frequency));
+#if defined(HX_PLATFORM_LINUX) && defined(HX_COMPILER_GCC) && __GNUC__ < 14
+    const u64 frequency = cogitar_arm_frequency();
+#else
+    const u64 frequency = __arm_rsr64("cntfrq_el0");
+#endif
     HX_ASSERT(frequency != 0);
     HX_ASSERT(frequency <= ticks_per_s_max);
     return frequency;
@@ -288,13 +313,19 @@ std::optional<u64> stated_ticks_per_s() noexcept {
 }
 
 void pause() noexcept {
-    asm volatile("yield" ::: "memory");
+#if defined(HX_PLATFORM_LINUX) && defined(HX_COMPILER_GCC) && __GNUC__ < 15
+    cogitar_arm_yield();
+#else
+    __yield();
+#endif
 }
 
 FpControl fp_control() noexcept {
-    FpControl value;
-    asm volatile("mrs %0, fpcr" : "=r"(value));
-    return value;
+#if defined(HX_PLATFORM_LINUX) && defined(HX_COMPILER_GCC) && __GNUC__ < 14
+    return __builtin_aarch64_get_fpcr64();
+#else
+    return __arm_rsr64("fpcr");
+#endif
 }
 
 bool is_ieee_fp_environment() noexcept {
@@ -312,7 +343,11 @@ void require_ieee_fp_environment() noexcept {
 namespace {
 
 void write_fpcr(FpControl value) noexcept {
-    asm volatile("msr fpcr, %0" : : "r"(value) : "memory");
+#if defined(HX_PLATFORM_LINUX) && defined(HX_COMPILER_GCC) && __GNUC__ < 14
+    __builtin_aarch64_set_fpcr64(value);
+#else
+    __arm_wsr64("fpcr", value);
+#endif
 }
 
 constexpr u32 scoped_fp_mask_shift = 32;
@@ -358,9 +393,15 @@ FeatureSet detect_features_with(FeatureKeyReader reader) noexcept {
 }
 
 u64 detect_and_check_baseline() noexcept {
-    const u64 detected_bits = detect_features().bits;
+#if defined(HX_PLATFORM_LINUX)
+    const u64 detected_bits = detect_bits(getauxval);
+#else
+    const u64 detected_bits = detect_bits(read_sysctl_key);
+#endif
     check_bits(detected_bits, baseline_bits);
+#if defined(HX_PLATFORM_MACOS)
     check_cache_line();
+#endif
     const u64 bits = detected_bits | detected_bit;
     g_feature_bits.store(bits, std::memory_order_relaxed);
     HX_ASSERT(bits != 0);
