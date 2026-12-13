@@ -67,10 +67,20 @@ if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin|Windows)$" AND cogitar_arch MATCHES
    AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     set(cogitar_x86 TRUE)
     set(cogitar_base_sources src/base/cpu/x86.cpp src/base/cpu/x86_detect.cpp)
-elseif(APPLE AND cogitar_arch MATCHES "^(arm64|aarch64)$")
+elseif(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$" AND cogitar_arch MATCHES "^(arm64|aarch64)$"
+       AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     set(cogitar_base_sources src/base/cpu/arm64.cpp)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
+       AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 15)
+        enable_language(ASM)
+        list(APPEND cogitar_base_sources src/base/cpu/arm64_gcc.S)
+        if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 14)
+            set_source_files_properties(src/base/cpu/arm64_gcc.S PROPERTIES
+                COMPILE_DEFINITIONS COGITAR_NEEDS_COUNTER_READS)
+        endif()
+    endif()
 else()
-    message(FATAL_ERROR "Supported targets: Linux or Windows x64, macOS x64 or arm64 (one architecture per build).")
+    message(FATAL_ERROR "Supported targets: Linux or macOS x64 or arm64, Windows x64 (one architecture per build).")
 endif()
 
 if(WIN32)

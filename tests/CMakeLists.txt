@@ -1,4 +1,5 @@
 include(FetchContent)
+option(COGITAR_TEST_TIMINGS "Include local timing reports in CTest" ON)
 FetchContent_Declare(doctest
     URL https://codeload.github.com/doctest/doctest/tar.gz/refs/tags/v2.5.3
     URL_HASH SHA256=174ebc4e769928959614789c5b4e9c3d0a0f81a62bb608756b127bfebfb21331
@@ -31,6 +32,9 @@ target_sources(cogitar_unit PRIVATE unit/math/test_batch.cpp unit/math/test_tran
 target_include_directories(cogitar_unit PRIVATE support "${PROJECT_SOURCE_DIR}/src/math")
 target_include_directories(cogitar_unit SYSTEM PRIVATE "${doctest_SOURCE_DIR}")
 target_link_libraries(cogitar_unit PRIVATE cogitar::cogitar)
+if(NOT COGITAR_TEST_TIMINGS)
+    target_compile_definitions(cogitar_unit PRIVATE COGITAR_NO_TEST_TIMINGS)
+endif()
 target_compile_options(cogitar_unit PRIVATE "${cogitar_no_vector}" "${cogitar_warnings}")
 if(WIN32)
     target_compile_definitions(cogitar_unit PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -71,10 +75,14 @@ if(cogitar_x86)
 else()
     list(APPEND cogitar_forced_tiers neon)
 endif()
+if(CMAKE_HOST_WIN32)
+    # Native CTest cannot execute a shebang; use Git Bash rather than the WSL launcher.
+    find_program(cogitar_bash bash HINTS "$ENV{ProgramFiles}/Git/bin" REQUIRED)
+endif()
 foreach(tier IN LISTS cogitar_forced_tiers)
     add_test(
         NAME cogitar_unit_tier_${tier}
-        COMMAND "${PROJECT_SOURCE_DIR}/scripts/run_unit_forced_tier.sh"
+        COMMAND ${cogitar_bash} "${PROJECT_SOURCE_DIR}/scripts/run_unit_forced_tier.sh"
                 ${tier}
                 $<TARGET_FILE:cogitar_tier_probe>
                 $<TARGET_FILE:cogitar_unit>)
@@ -178,13 +186,15 @@ target_include_directories(cogitar_perf_matrix_inverse PRIVATE "${PROJECT_SOURCE
 target_link_libraries(cogitar_perf_matrix_inverse PRIVATE cogitar::cogitar)
 target_compile_options(cogitar_perf_matrix_inverse PRIVATE "${cogitar_no_vector}")
 
-add_executable(cogitar_perf_pow unit/math/perf_pow.cpp)
-target_link_libraries(cogitar_perf_pow PRIVATE cogitar::cogitar)
-add_test(NAME cogitar_perf_pow COMMAND cogitar_perf_pow)
+if(COGITAR_TEST_TIMINGS)
+    add_executable(cogitar_perf_pow unit/math/perf_pow.cpp)
+    target_link_libraries(cogitar_perf_pow PRIVATE cogitar::cogitar)
+    add_test(NAME cogitar_perf_pow COMMAND cogitar_perf_pow)
 
-add_executable(cogitar_perf_world_rebasing unit/math/perf_world_rebasing.cpp)
-target_link_libraries(cogitar_perf_world_rebasing PRIVATE cogitar::cogitar)
-add_test(NAME cogitar_perf_world_rebasing COMMAND cogitar_perf_world_rebasing)
+    add_executable(cogitar_perf_world_rebasing unit/math/perf_world_rebasing.cpp)
+    target_link_libraries(cogitar_perf_world_rebasing PRIVATE cogitar::cogitar)
+    add_test(NAME cogitar_perf_world_rebasing COMMAND cogitar_perf_world_rebasing)
+endif()
 
 add_executable(cogitar_perf_matrix_dispatch EXCLUDE_FROM_ALL
     unit/math/perf_matrix_dispatch.cpp unit/math/perf_matrix_dispatch_rows.cpp)

@@ -10,7 +10,9 @@
 #include <cinttypes>
 #include <cmath>
 #include <cstdio>
+#ifndef COGITAR_NO_TEST_TIMINGS
 #include <print>
+#endif
 
 namespace {
 
@@ -146,6 +148,7 @@ TEST_CASE("tan_span_tracks_scalar_across_many_turns") {
     }
 }
 
+#ifndef COGITAR_NO_TEST_TIMINGS
 TEST_CASE("tan_scalar_versus_batch_throughput_reports_only") {
     std::array<f32, 4096> inputs{};
     MathRandom random(0xA5u);
@@ -187,5 +190,6 @@ TEST_CASE("tan_scalar_versus_batch_throughput_reports_only") {
     }();
     std::println("tan f32 scalar {:.3f} ns vs batch {:.3f} ns (report only)", scalar_ns, batch_ns);
 }
+#endif
 
 } // namespace
