@@ -38,11 +38,7 @@
 #endif
 0x10002307f11b19d6ull,
 0x891e4416db2a01f0ull,
-#if defined(_WIN32)
-0xf10f2b4a200def7dull,
-#else
-0x28dc27d89ab032a1ull,
-#endif
+0x5da5d669052ad0e3ull,
 #if defined(_WIN32)
 0xf2878685be9571aaull,
 #else
@@ -50,11 +46,7 @@
 #endif
 0xf651afd577172688ull,
 0x38056036054df159ull,
-#if defined(_WIN32)
-0x370dd28a9b7047f7ull,
-#else
-0x39b14254e3707c9bull,
-#endif
+0x94e3621d3f7e1c28ull,
 #if defined(_WIN32)
 0x5bb3cf1b9de95227ull,
 #else
@@ -62,11 +54,7 @@
 #endif
 0x2075f75e7a84740aull,
 0x89067ff25d1a304dull,
-#if defined(_WIN32)
-0x5fcf8235cc7dfb87ull,
-#else
-0xcd7b5b2cc8692c04ull,
-#endif
+0xca6f8609ecc97ae8ull,
 #if defined(_WIN32)
 0x07a756e3a0b054b6ull,
 #else
@@ -74,11 +62,7 @@
 #endif
 0x091bae8314647163ull,
 0x6d72576a49d1a122ull,
-#if defined(_WIN32)
-0xd5c6bc014f71f7acull,
-#else
-0xd290e063fd35fcf9ull,
-#endif
+0xe4a098eb288ca785ull,
 #if defined(_WIN32)
 0x8802623387149637ull,
 #else
@@ -86,20 +70,12 @@
 #endif
 0x4ae1dc9c8fdd21e3ull,
 0x8ea880390dffc3d8ull,
-#if defined(_WIN32)
 0x779899401917cca0ull,
-#else
-0x6653d1e9236028aaull,
-#endif
 0xb3cda5721554e0e6ull,
 0xc210fb80ecb69860ull,
 0x5d80a15fe0cdd9a6ull,
 0xf972cc2c965d53b6ull,
-#if defined(_WIN32)
 0x1c5c4fa700a67b66ull,
-#else
-0x4356c12c57bd6c26ull,
-#endif
 #if defined(_WIN32)
 0x12362096ee6512ffull,
 #else
@@ -107,11 +83,7 @@
 #endif
 0x3ac0f901bdd2b5d9ull,
 0x9c3fca608d4fd270ull,
-#if defined(_WIN32)
 0xd5c759999bfecc9bull,
-#else
-0x48aad4b524b8d462ull,
-#endif
 #if defined(_WIN32)
 0x0cd5bf924b5b6ff4ull,
 #else
@@ -119,11 +91,7 @@
 #endif
 0x01c1cd5217e38d70ull,
 0x2a673cb28f6a8376ull,
-#if defined(_WIN32)
 0xeeddea0836194bc5ull,
-#else
-0xe5da5fb2bb7d8334ull,
-#endif
 #if defined(_WIN32)
 0xf8d610fb06c4c560ull,
 #else
@@ -131,11 +99,7 @@
 #endif
 0x65a80616d945fb51ull,
 0x376305763a14c6daull,
-#if defined(_WIN32)
 0x19af61bbeb1faf5dull,
-#else
-0xbadbe89cfb01b3e3ull,
-#endif
 #if defined(_WIN32)
 0x95aea4df60e3e7ddull,
 #else
@@ -143,11 +107,7 @@
 #endif
 0xc0ee00c762495709ull,
 0x806f13f0814d38c5ull,
-#if defined(_WIN32)
 0xad1546754d4e7451ull,
-#else
-0xb2c691b4bfd30552ull,
-#endif
 #if defined(_WIN32)
 0xcce80a7c6fef23c9ull,
 #else
@@ -155,11 +115,7 @@
 #endif
 0xb737dff9a7ba2368ull,
 0xa0e9f3573f4ece43ull,
-#if defined(_WIN32)
 0x6336dca088272f13ull,
-#else
-0x50f4e49656ffa6b1ull,
-#endif
 #if defined(_WIN32)
 0xeaee66deeb696f18ull,
 #else
@@ -167,11 +123,7 @@
 #endif
 0x27a35873871e97a7ull,
 0xa02cb1a157690b4aull,
-#if defined(_WIN32)
-0x33f1df88c915bde4ull,
-#else
-0x98f87595525b4e4eull,
-#endif
+0xd409c8e954f1d6cdull,
 #if defined(_WIN32)
 0xba145a89cd6be382ull,
 #else
@@ -179,11 +131,7 @@
 #endif
 0x02e35f5bfbfeb609ull,
 0x403f62e058c7abafull,
-#if defined(_WIN32)
-0xd1e88fe9909853a8ull,
-#else
-0x5793b9e24ca9c9abull,
-#endif
+0xf9ccd834adabe44full,
 #if defined(_WIN32)
 0xf500636d2b40bccdull,
 #else
@@ -199,11 +147,7 @@
 #endif
 0x562ae3ae473e19d0ull,
 0x0bfe46a605b8eefcull,
-#if defined(_WIN32)
 0x404d40aa74758167ull,
-#else
-0x8bacd21ddc0e5926ull,
-#endif
 #if defined(_WIN32)
 0x76c7211e080073b7ull,
 #else
@@ -211,11 +155,7 @@
 #endif
 0x425e9db87705f9d4ull,
 0xf1fe1c800515d279ull,
-#if defined(_WIN32)
 0xd5e1def32cc8779full,
-#else
-0x65250d41beb0ec21ull,
-#endif
 #if defined(_WIN32)
 0xaf8824fb6a13d875ull,
 #else
@@ -223,11 +163,7 @@
 #endif
 0x24c7e111218556d7ull,
 0x98ac2b3b4ac9a319ull,
-#if defined(_WIN32)
-0x9c84255057c79545ull,
-#else
-0x4851fad69e649283ull,
-#endif
+0xa2aae934737034ccull,
 #if defined(_WIN32)
 0xe1f196ed23de9857ull,
 #else
@@ -235,11 +171,7 @@
 #endif
 0x982ac97b45cbefaeull,
 0x1c1631cf84483e49ull,
-#if defined(_WIN32)
 0x21adb380272c1077ull,
-#else
-0x78e4cae119548376ull,
-#endif
 #if defined(_WIN32)
 0x99190e24af9059a5ull,
 #else
@@ -255,11 +187,7 @@
 #endif
 0xaca4d6126bf7328aull,
 0x3eaa790982453fd9ull,
-#if defined(_WIN32)
 0x8a97e3a7433a972cull,
-#else
-0x32ba2daeb7183f13ull,
-#endif
 #if defined(_WIN32)
 0x58b316a7b68e2f5dull,
 #else
@@ -267,11 +195,7 @@
 #endif
 0x7c17ccb365b9a02eull,
 0x5cd0fddfe612d35cull,
-#if defined(_WIN32)
-0x1eabadffcdc3cc41ull,
-#else
-0xe104e472660a0f7full,
-#endif
+0x838f9e401426fdcaull,
 #if defined(_WIN32)
 0x2a53bfb046e8e655ull,
 #else
@@ -279,11 +203,7 @@
 #endif
 0xdb8c0ae83dd20d9full,
 0x32ae0bb32c739e1full,
-#if defined(_WIN32)
 0x34f7933ee5f5e7ebull,
-#else
-0x20b704c3acb65aa3ull,
-#endif
 #if defined(_WIN32)
 0x01b61d0f07f0bcaeull,
 #else
@@ -291,11 +211,7 @@
 #endif
 0xdc7adc2c26edd5a7ull,
 0xc648a47dbc01f028ull,
-#if defined(_WIN32)
 0x3539c66780c86df4ull,
-#else
-0x01eb9693bec98de8ull,
-#endif
 #if defined(_WIN32)
 0x5e4369348c81e444ull,
 #else
@@ -303,11 +219,7 @@
 #endif
 0x6c6952d0c06fe14full,
 0x47cf9c266a819c46ull,
-#if defined(_WIN32)
 0x1023cc1edba24e2full,
-#else
-0xe330af2d3dadf492ull,
-#endif
 #if defined(_WIN32)
 0xe0e2ec9d76b73b08ull,
 #else
@@ -315,11 +227,7 @@
 #endif
 0x40cbede85fe65d28ull,
 0x990771041fae9ab3ull,
-#if defined(_WIN32)
 0x078c408c2a892332ull,
-#else
-0x861efafd8520a3faull,
-#endif
 #if defined(_WIN32)
 0xba7d82e46cbfde15ull,
 #else
@@ -335,11 +243,7 @@
 #endif
 0x772a9d7f5b888b68ull,
 0xbe9325454043d02full,
-#if defined(_WIN32)
 0xe1e0e4668e026946ull,
-#else
-0x85a76c10ce5e509dull,
-#endif
 #if defined(_WIN32)
 0x629b3504aac6bb41ull,
 #else
@@ -347,11 +251,7 @@
 #endif
 0x8ec50038e5224cc5ull,
 0x9c582cf266ea76d1ull,
-#if defined(_WIN32)
 0x960adb743b21e4f6ull,
-#else
-0x0344f734cedf0f8bull,
-#endif
 #if defined(_WIN32)
 0x36bb825679481ce0ull,
 #else
@@ -359,11 +259,7 @@
 #endif
 0xff044b4265ebda05ull,
 0x425ebb0321a10565ull,
-#if defined(_WIN32)
 0x8c2df7b585d745deull,
-#else
-0x482a1f6c585b8897ull,
-#endif
 #if defined(_WIN32)
 0x3a7cd64b40e28475ull,
 #else
@@ -371,11 +267,7 @@
 #endif
 0xe6f1e8f9db24598eull,
 0xd589675911d1f3a1ull,
-#if defined(_WIN32)
 0xbe982d7b4275371eull,
-#else
-0xe6d3200fa6adea68ull,
-#endif
 #if defined(_WIN32)
 0xdcde0fe38771a557ull,
 #else
@@ -383,11 +275,7 @@
 #endif
 0x2501ef26125dc960ull,
 0x04f4ef10bd18dfeaull,
-#if defined(_WIN32)
 0x9a8920d24cf0e5a7ull,
-#else
-0x25d6b451bc83e80bull,
-#endif
 #if defined(_WIN32)
 0xeba8ed8fb5eb515dull,
 #else
@@ -395,11 +283,7 @@
 #endif
 0x06242b6112f1aed6ull,
 0x7c669adb584fc5c0ull,
-#if defined(_WIN32)
 0xd2b80536f7705688ull,
-#else
-0x58505bec72085b16ull,
-#endif
 #if defined(_WIN32)
 0xda974919069f3685ull,
 #else
@@ -407,11 +291,7 @@
 #endif
 0xb64c8b7e595a0eb3ull,
 0x0d5b353c18a777b9ull,
-#if defined(_WIN32)
-0x0c5e2100219071c9ull,
-#else
-0x50624e7774a65085ull,
-#endif
+0x4daca7f52eed8229ull,
 #if defined(_WIN32)
 0x4359713ff78583d6ull,
 #else
@@ -427,11 +307,7 @@
 #endif
 0x813415b3054eac89ull,
 0x790588c805e4e64dull,
-#if defined(_WIN32)
 0x858db727bd386737ull,
-#else
-0x7cfbf948283dbbeeull,
-#endif
 #if defined(_WIN32)
 0x694f9b4c1384b847ull,
 #else
@@ -439,11 +315,7 @@
 #endif
 0xfb529bb061c20ad3ull,
 0x77ad7d8f05e187aaull,
-#if defined(_WIN32)
 0x7662de7cc8cbed28ull,
-#else
-0x605ad86dae8d6158ull,
-#endif
 #if defined(_WIN32)
 0x7584a0b7bdf7d90cull,
 #else
@@ -451,11 +323,7 @@
 #endif
 0xd066fb331dae42f5ull,
 0x258ac179feedc855ull,
-#if defined(_WIN32)
-0x06fb26d7b8decff0ull,
-#else
-0xd63a6878dd3a83d3ull,
-#endif
+0x569165638283fb8bull,
 #if defined(_WIN32)
 0x59fa03039e5efe95ull,
 #else
@@ -463,11 +331,7 @@
 #endif
 0x379002bf5537838dull,
 0x55ceaa42d126a14eull,
-#if defined(_WIN32)
 0x39f69021c899bc7dull,
-#else
-0xf828605fb43eb3eeull,
-#endif
 #if defined(_WIN32)
 0x4ea5595d23d7a746ull,
 #else
@@ -483,11 +347,7 @@
 #endif
 0xbcd36b6057d676e5ull,
 0x5b2fc8dde280f4abull,
-#if defined(_WIN32)
 0x59a6dcf87232aae4ull,
-#else
-0x3222180b30f673e7ull,
-#endif
 #if defined(_WIN32)
 0x698ae671d23e99efull,
 #else
@@ -495,11 +355,7 @@
 #endif
 0x5aa72bbc9896014dull,
 0x63d4e3025b35181cull,
-#if defined(_WIN32)
 0x0782025ddb4b2197ull,
-#else
-0xded6f9cf0040751cull,
-#endif
 #if defined(_WIN32)
 0x89de909bc686f70aull,
 #else
@@ -507,11 +363,7 @@
 #endif
 0x6e61b3d476c7ce95ull,
 0x1bb354a8cdd981b0ull,
-#if defined(_WIN32)
 0x339452bb802934ffull,
-#else
-0xa77f36495cc9e628ull,
-#endif
 #if defined(_WIN32)
 0x7498d3c720d948d7ull,
 #else
@@ -519,11 +371,7 @@
 #endif
 0xf84698b1aa4c624eull,
 0x5927086d32a92e5full,
-#if defined(_WIN32)
 0xfb2ce1e8ebe2b319ull,
-#else
-0x58b0d9828dee048dull,
-#endif
 #if defined(_WIN32)
 0x995811354ee5d7b1ull,
 #else
@@ -531,11 +379,7 @@
 #endif
 0xdffe1402847d4796ull,
 0x9f049f63159dd2a1ull,
-#if defined(_WIN32)
-0x6288651a03679c4dull,
-#else
-0x216e840d8f123ddbull,
-#endif
+0x27d6f49c470ed1d0ull,
 #if defined(_WIN32)
 0xb555cc2ae4eab8ceull,
 #else
@@ -559,11 +403,7 @@
 #endif
 0x85f0cd9f449edb15ull,
 0xab489d23bfd2b222ull,
-#if defined(_WIN32)
 0x8e4e17bed774d29cull,
-#else
-0x82bcc53700e57636ull,
-#endif
 #if defined(_WIN32)
 0x426fcad95ca20d9aull,
 #else
@@ -571,11 +411,7 @@
 #endif
 0x326d145a5f25365bull,
 0x9c5c7d6f9854993eull,
-#if defined(_WIN32)
 0x1cf86bb2e9d1218dull,
-#else
-0xd19e1f98e61d23f9ull,
-#endif
 #if defined(_WIN32)
 0xa84a94bec8631362ull,
 #else
@@ -583,11 +419,7 @@
 #endif
 0x7074959354d43d61ull,
 0x8f7811c034f45367ull,
-#if defined(_WIN32)
 0x06101f91f7003e05ull,
-#else
-0x43abc2c568ebf43eull,
-#endif
 #if defined(_WIN32)
 0x3a0effd0ffa9fca6ull,
 #else
@@ -595,11 +427,7 @@
 #endif
 0x24e2072fd4f3b9cfull,
 0xfaf66184fdf197d6ull,
-#if defined(_WIN32)
 0x3803ebf5838d10e5ull,
-#else
-0xf0e31784923dca19ull,
-#endif
 #if defined(_WIN32)
 0x1e6155e67f151340ull,
 #else
@@ -639,11 +467,7 @@
 #endif
 0x89fbca0f5cd8cee1ull,
 0x9728889be6e1c144ull,
-#if defined(_WIN32)
 0x13ca74f06941bcb8ull,
-#else
-0x35189e3b42d9d7d6ull,
-#endif
 #if defined(_WIN32)
 0x91f7150fae18e718ull,
 #else
@@ -651,11 +475,7 @@
 #endif
 0x2dc709e8d30f865eull,
 0xcab6c3d0db9cb385ull,
-#if defined(_WIN32)
 0xeb31e4f94e5c00eaull,
-#else
-0xc1143c34172d0af0ull,
-#endif
 #if defined(_WIN32)
 0x98ffa15fb7d7369aull,
 #else
@@ -663,11 +483,7 @@
 #endif
 0x89825893d0e98764ull,
 0x48df0ac927c1fca0ull,
-#if defined(_WIN32)
 0x07bcfe7457a66698ull,
-#else
-0x804f37cfc4690542ull,
-#endif
 #if defined(_WIN32)
 0xdf74ccd513ea1da9ull,
 #else
@@ -683,11 +499,7 @@
 #endif
 0x267bcc77b24aed1eull,
 0xd53eed3d90affa16ull,
-#if defined(_WIN32)
 0xea0cc543f38fe331ull,
-#else
-0xe5ca255592931223ull,
-#endif
 #if defined(_WIN32)
 0xcb3665953a92abf9ull,
 #else
@@ -703,11 +515,7 @@
 #endif
 0x20c7a66e19413b7dull,
 0x8b497c1942b07076ull,
-#if defined(_WIN32)
 0xc3c44bd9ede86e11ull,
-#else
-0xcb522511b6571b89ull,
-#endif
 #if defined(_WIN32)
 0x9402ed7994a53ee0ull,
 #else
@@ -731,11 +539,7 @@
 #endif
 0x744f299a23e0e46aull,
 0x2b7534b7c89073a3ull,
-#if defined(_WIN32)
 0x82dbe2c1d01f5d35ull,
-#else
-0x5865b828c6ff663full,
-#endif
 #if defined(_WIN32)
 0x19b75704966637a4ull,
 #else
@@ -743,11 +547,7 @@
 #endif
 0x563afadbe45a7fe4ull,
 0xd28dc888edd39785ull,
-#if defined(_WIN32)
 0xa3b1608a42c982e7ull,
-#else
-0x1aee64032886070bull,
-#endif
 #if defined(_WIN32)
 0x909a1eba5c4123eeull,
 #else
@@ -763,11 +563,7 @@
 #endif
 0xd7bc56816e40a2fdull,
 0x1235dc00683f2d2cull,
-#if defined(_WIN32)
 0x73627a5ab193e673ull,
-#else
-0x93d7808f19e8ddc8ull,
-#endif
 #if defined(_WIN32)
 0xc4235e8de7aa322bull,
 #else
@@ -775,11 +571,7 @@
 #endif
 0x5fdc41fa7f95c040ull,
 0xaf470e196760972dull,
-#if defined(_WIN32)
 0xb2eade5dbba76fd3ull,
-#else
-0xfb62dadc5899f5a3ull,
-#endif
 #if defined(_WIN32)
 0xbf77bbcf595a3578ull,
 #else
@@ -787,11 +579,7 @@
 #endif
 0x6e98254ca5ac1400ull,
 0x17cae8b0f08c5be6ull,
-#if defined(_WIN32)
 0x8e19588f5418c3e7ull,
-#else
-0xe079b8a4bd09daabull,
-#endif
 #if defined(_WIN32)
 0x2d0e308f462fd370ull,
 #else

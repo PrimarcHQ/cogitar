@@ -56,7 +56,7 @@ u64 fingerprint(const Points& points, const ConvexHullOptions& options) {
 }
 
 TEST_CASE("convex_hull_output_matches_its_1_2_digests") {
-    // The cylinder generator uses the platform's sine and cosine.
+    // Cluster inputs preserve the original random draw order on each platform.
     static constexpr u64 expected[]{
 #include "convex_hull_digests.inc"
     };

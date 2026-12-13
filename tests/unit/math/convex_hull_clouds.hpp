@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cogitar/math/convex_hull.hpp"
+#include "cogitar/math/transcendental.hpp"
 #include "cogitar/math/vec.hpp"
 #include "sample_random.hpp"
 
@@ -56,7 +57,7 @@ inline Points cylinder_surface(u32 count, f32 radius_m, f32 half_height_m, u32 s
     Points points;
     for (u32 i = 0; i < count; ++i) {
         const f32 angle = random.next_f32_unit() * 2.0f * std::numbers::pi_v<f32>;
-        const math::Vec3 rim{std::cos(angle) * radius_m, 0.0f, std::sin(angle) * radius_m};
+        const math::Vec3 rim{math::cos(angle) * radius_m, 0.0f, math::sin(angle) * radius_m};
         if (random.next_u32() % 2u == 0u) {
             points.push_back(rim + math::Vec3{0.0f, signed_unit(random) * half_height_m, 0.0f});
         } else {
