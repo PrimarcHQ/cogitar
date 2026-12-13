@@ -20,10 +20,12 @@ inline f64 add_up(f64 a, f64 b) noexcept {
     return b > sum - a ? up(sum) : sum;
 }
 
+inline constexpr f64 wide(f32 x) noexcept { return static_cast<f64>(x); }
+
 inline f32 upper(f64 x) noexcept {
-    HX_CHECK(std::fabs(x) <= std::numeric_limits<f32>::max());
+    HX_CHECK(std::fabs(x) <= wide(std::numeric_limits<f32>::max()));
     const f32 result = f32(x);
-    return result < x ? std::nextafter(result, std::numeric_limits<f32>::infinity()) : result;
+    return wide(result) < x ? std::nextafter(result, std::numeric_limits<f32>::infinity()) : result;
 }
 
 struct Range {
@@ -63,7 +65,7 @@ inline Range project(const Axis& n, const Axis& v) noexcept {
 inline Frame frame(Quat q) noexcept {
     // Two binary32 factors multiply exactly in binary64. Bound the
     // normalising division as well as the sums in the rotation matrix.
-    const f64 x = q.x, y = q.y, z = q.z, w = q.w;
+    const f64 x = wide(q.x), y = wide(q.y), z = wide(q.z), w = wide(q.w);
     const Range xx = x*x, yy = y*y, zz = z*z, xy = x*y, xz = x*z, yz = y*z;
     const Range norm = xx + yy + zz + w*w;
     const Range k = norm.low == 1 && norm.high == 1 ? Range{2}
@@ -73,21 +75,22 @@ inline Frame frame(Quat q) noexcept {
              {k*(xz + y*w), k*(yz - x*w), 1 - k*(xx + yy)}}};
 }
 
-inline Axis column(Vec3 c) noexcept { return {c.x, c.y, c.z}; }
+inline Axis column(Vec3 c) noexcept { return {wide(c.x), wide(c.y), wide(c.z)}; }
 
 inline f64 radius(const Axis& n, const Frame& axes, Vec3 e) noexcept {
     const Range x = project(n, axes[0]).magnitude();
     const Range y = project(n, axes[1]).magnitude();
     const Range z = project(n, axes[2]).magnitude();
-    return (x * e.x + y * e.y + z * e.z).high;
+    return (x * wide(e.x) + y * wide(e.y) + z * wide(e.z)).high;
 }
 
 inline Vec3 extents(const Mat3x4& m, const Obb& b, Vec3 centre, Quat rotation) noexcept {
     const auto source = frame(b.rotation), target = frame(rotation);
     const auto& [x, y, z, t] = m.columns;
-    const auto offset = [&](f64 a, f64 d, f64 g, f64 shift, f64 rounded) {
+    const auto offset = [&](f32 a, f32 d, f32 g, f32 shift, f32 rounded) {
         const auto p = b.centre_m;
-        return Range{a * p.x} + d * p.y + g * p.z + shift - rounded;
+        return Range{wide(a) * wide(p.x)} + wide(d) * wide(p.y) + wide(g) * wide(p.z) + wide(shift) -
+               wide(rounded);
     };
     const Axis delta{offset(x.x, y.x, z.x, t.x, centre.x),
                      offset(x.y, y.y, z.y, t.y, centre.y),

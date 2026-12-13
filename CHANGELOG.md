@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Warnings:** the headers no longer trigger `-Wdouble-promotion` in consumer code,
+  and the library and its tests now build with that warning on.
 - **BVH:** `Bvh::build` now produces the same node layout across standard
   libraries, including when many boxes share a centre.
 - **Symmetric eigendecomposition:** `eigen_symmetric` returns descending

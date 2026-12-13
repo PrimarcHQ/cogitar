@@ -22,7 +22,8 @@ Mat3d basis(const Obb& b) noexcept {
     check(b);
     const Quat q = b.rotation;
     // Widen before expanding so that parallel edges stay parallel even on thin boxes.
-    return mat3_from_rotation(Quatd{q.x, q.y, q.z, q.w});
+    return mat3_from_rotation(Quatd{obb_bounds::wide(q.x), obb_bounds::wide(q.y), obb_bounds::wide(q.z),
+                                    obb_bounds::wide(q.w)});
 }
 
 bool aligned(const Obb& b) noexcept {
@@ -62,7 +63,7 @@ bool separated(Vec3d delta, Vec3d n, f64 span) noexcept {
 
 PlaneSide side(const Plane& plane, const Obb& b, const Mat3d& axes) noexcept {
     const auto n = widen(plane.normal);
-    const f64 d = dot(n, widen(b.centre_m)) + plane.distance_m;
+    const f64 d = dot(n, widen(b.centre_m)) + obb_bounds::wide(plane.distance_m);
     const f64 r = radius(axes, b.half_extents_m, n);
     if (d > r) return PlaneSide::front;
     if (d < -r) return PlaneSide::back;
@@ -136,7 +137,9 @@ Aabb enclosing_aabb(const Obb& b) noexcept {
     const auto endpoint = [&](Vec3 c) {
         using obb_bounds::add_up;
         using obb_bounds::upper;
-        return Vec3{upper(add_up(c.x, r.x)), upper(add_up(c.y, r.y)), upper(add_up(c.z, r.z))};
+        using obb_bounds::wide;
+        return Vec3{upper(add_up(wide(c.x), r.x)), upper(add_up(wide(c.y), r.y)),
+                    upper(add_up(wide(c.z), r.z))};
     };
     return {-endpoint(-b.centre_m), endpoint(b.centre_m)};
 }
@@ -172,7 +175,7 @@ bool overlaps(const Obb& b, const Sphere& s) noexcept {
     const Vec3d p = transpose(basis(b)) * (widen(s.centre_m) - widen(b.centre_m));
     const auto [x, y, z] = magnitude(p) - widen(b.half_extents_m);
     const Vec3d gap{std::max(x, 0.0), std::max(y, 0.0), std::max(z, 0.0)};
-    return length_squared(gap) <= f64(s.radius_m) * s.radius_m;
+    return length_squared(gap) <= f64(s.radius_m) * f64(s.radius_m);
 }
 
 PlaneSide classify(const Plane& p, const Obb& b) noexcept {
@@ -206,8 +209,10 @@ std::optional<f32> ray_hit_distance_m(const Ray& ray, const Obb& b) noexcept {
         high = std::min(high, std::max(a, z));
         return low <= high;
     };
-    if (!slab(p.x, d.x, e.x) || !slab(p.y, d.y, e.y) || !slab(p.z, d.z, e.z)) return std::nullopt;
-    if (low > std::numeric_limits<f32>::max()) return std::numeric_limits<f32>::infinity();
+    if (!slab(p.x, d.x, obb_bounds::wide(e.x)) || !slab(p.y, d.y, obb_bounds::wide(e.y)) ||
+        !slab(p.z, d.z, obb_bounds::wide(e.z))) return std::nullopt;
+    if (low > obb_bounds::wide(std::numeric_limits<f32>::max()))
+        return std::numeric_limits<f32>::infinity();
     return f32(low);
 }
 

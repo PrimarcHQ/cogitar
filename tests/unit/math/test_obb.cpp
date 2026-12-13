@@ -17,7 +17,9 @@ constexpr Obb turned{{3, 4, 5}, {2, 1, 3}, cycle};
 
 // Sandwich products avoid both the production rotation matrix and f32 corners.
 Vec3d rotated(Quat q, Vec3d v, bool inverse = false) {
-    const Quatd a{q.x, q.y, q.z, q.w}, b{-q.x, -q.y, -q.z, q.w};
+    const f64 qx = static_cast<f64>(q.x), qy = static_cast<f64>(q.y), qz = static_cast<f64>(q.z),
+              qw = static_cast<f64>(q.w);
+    const Quatd a{qx, qy, qz, qw}, b{-qx, -qy, -qz, qw};
     const Quatd p{v.x, v.y, v.z, 0};
     const auto r = inverse ? b * p * a : a * p * b;
     return Vec3d{r.x, r.y, r.z} / dot(a, a);
@@ -100,7 +102,7 @@ TEST_CASE("obb_nonuniform_world_scale_cannot_drop_shear") {
     const auto e = fit.half_extents_m;
     // The smallest f32 not below sqrt(2) bounds both outward-rounded widths.
     constexpr f64 upper_root = 0x1.6a09e8p0;
-    CHECK(f64(e.x) * e.y * e.z <= 2 * upper_root * upper_root);
+    CHECK(f64(e.x) * f64(e.y) * f64(e.z) <= 2 * upper_root * upper_root);
 }
 
 TEST_CASE("obb_rotated_shear_on_both_sides_of_frame_threshold_encloses_long_edges") {
