@@ -31,7 +31,7 @@
 ## Key facts
 
 - Namespace: `hx::math`. Headers are under `cogitar/`. Headers in `detail/` are not public API.
-- CMake package: `find_package(cogitar 1.1 CONFIG REQUIRED)`, target `cogitar::cogitar`. Needs CMake 3.25 or newer.
+- CMake package: `find_package(cogitar 1.2 CONFIG REQUIRED)`, target `cogitar::cogitar`. Needs CMake 3.25 or newer.
 - FetchContent:
   ```cmake
   include(FetchContent)

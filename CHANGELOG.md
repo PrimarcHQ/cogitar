@@ -7,6 +7,8 @@
 - **Symmetric eigendecomposition:** `eigen_symmetric` returns descending
   eigenvalues and a right-handed orthonormal basis for `Mat3` and `Mat3d`.
   `Mat3f` is an alias for `Mat3`. See [Linear maps](docs/mat3.md).
+- **Warnings:** the public headers are clean under `-Wdouble-promotion`, for users who
+  build with warnings as errors.
 
 ## 1.1.0
 
