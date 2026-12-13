@@ -7,6 +7,10 @@
   size query with a span-based builder and an `IntoError` ending in
   `scratch_exhausted` and `output_too_small`. A smaller workspace can be retried
   at the queried size without changing the vertex limit.
+- **Polygon triangulation:** Ear clipping tracks only corners that can block a cut,
+  preserving triangle order as the outline shrinks.
+- **Linear maps:** Double-precision matrix inversion shares intermediate products
+  with its determinant check.
 - **Tests:** the library's own tests now build without `-Wdouble-promotion`
   warnings under GCC. The library itself is unchanged.
 
