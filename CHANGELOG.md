@@ -157,13 +157,13 @@ CPUs at startup.
 Results may vary by tier and between vector lanes and scalar tails. Inputs outside
 the approximation domains use ordinary Cogitar. The test ceiling is four
 representable steps from ordinary Cogitar, **not** a uniform real-error bound.
-The [f32 sweeps](docs/fast-f32.md) covered every in-domain unary input on Mac
-scalar and NEON, but only slices of `atan2` and `pow`. The [f64 sweeps](docs/fast-f64.md)
+The [f32 sweeps](docs/fast-f32.md) covered every in-domain unary input on Apple M2 Max
+(arm64, macOS) scalar and NEON, but only slices of `atan2` and `pow`. The [f64 sweeps](docs/fast-f64.md)
 sampled all ten domains, with a smaller AVX-512 sample under Intel SDE.
 
 The table shows inclusive fast domains and observed maximum steps from ordinary
 Cogitar. The last column instead reports the worst observed error against a
-200-bit reference on Mac. The f32 column covers Mac scalar and NEON; the f64
+200-bit reference on Apple M2 Max. The f32 column covers its scalar and NEON tiers; the f64
 column covers scalar, NEON, SSE4.2 and AVX2.
 
 | Function | f32 domain | f64 domain | f32 | f64 | f64 AVX-512 (SDE) | f64 error (ULP) |

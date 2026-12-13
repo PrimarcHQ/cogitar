@@ -1,6 +1,6 @@
 """Generate the MPFR replay pins and hard cases, or check a replay bit dump.
 
-On the PC, redirect stdout to inverse_trig_replay.inc to regenerate it.
+On x86-64 Linux, redirect stdout to inverse_trig_replay.inc to regenerate it.
 To find the first bad lane, pass --check-dump and pipe in a run with
 COGITAR_INVERSE_TRIG_DUMP set to a width and function, such as f32.atan2.
 """
@@ -133,7 +133,7 @@ def digests(width, precision, unary, pairs):
 
 
 def write_fixtures():
-    print("// Regenerate on the PC with generate_inverse_trig_replay.py. Do not edit by hand.")
+    print("// Regenerate on x86-64 Linux with generate_inverse_trig_replay.py. Do not edit by hand.")
     for width, word, suffix in ((32, "u32", "u"), (64, "u64", "ull")):
         unary, pairs = inverse_trig_rows(width)
         hashes = digests(width, 256, unary, pairs)

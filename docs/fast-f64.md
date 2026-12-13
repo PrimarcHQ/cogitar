@@ -126,28 +126,18 @@ steps. A sweep is not exhaustive and does not prove a worst-case bound.
 trials of 200 calls on 4,096-element spans. Fast and ordinary batches use
 the same in-domain inputs. The optional function name filters the rows.
 
-## Pow profile
-
-`pow` was the slowest fast row on the M2 Max. Apple Clang 21.0.0 Release
-disassembly of `cogitar_fast64_neon_pow` showed serial FMLAs and repeated
-constant loads from the stack in the composed logarithm and exponential.
-Fitting shorter residual polynomials and splitting each into even and odd
-Horner chains cut vector fused instructions in the routine from 27 to 22
-and reduced the median from **5.723 to 4.061 ns/element** (−29.0%)
-across seven alternating baseline/candidate runs. The ranges were
-5.714–5.739 and 4.039–4.075 ns/element, respectively. The compared `pow`
-workload and build flags did not change.
+## Precursor sweep
 
 The precursor sweep at `a4be78d` used 2³² samples per function plus hard
-cases (scalar 574.44 s, NEON 520.47 s, both exit 0). It found a 4-step scalar
+cases (both exit 0). It found a 4-step scalar
 `tan` result when dividing separately rounded sine and cosine, leaving no
 margin at four. The final code evaluates a direct tangent polynomial instead.
 
-## Mac results
+## Apple M2 Max (arm64, macOS) results
 
 Apple M2 Max, Apple Clang 21.0.0, arm64 Release. The final sweep ran 2²⁹
 stratified samples per function per tier, plus the hard cases in the table.
-Scalar took 69.81 s and NEON 64.44 s; both exited 0. Four steps is the
+Both exited 0. Four steps is the
 empirical ceiling for every function, at least one step above each measured
 maximum. The 2³² precursor also observed two steps for scalar `sin`.
 
@@ -156,20 +146,20 @@ over about 2.6 million adversarial and random inputs. The true-error column
 reports the observed maximum in ULP against that reference, not distance
 from rounded Cogitar. A single figure applies to both tiers.
 
-| Function | Inclusive fast domain | Additional hard cases | Scalar max | NEON max | Ceiling vs Cogitar | Observed true error (ULP) | NEON fast / ordinary ns/element |
-|---|---|---:|---:|---:|---:|---:|---:|
-| sin | `abs(x) <= 32` radians | 720,985 | 1 | 1 | 4 | 1.33 | 3.667 / 6.370 |
-| cos | `abs(x) <= 32` radians | 720,985 | 1 | 1 | 4 | 1.45 scalar / 1.44 NEON | 2.183 / 3.809 |
-| tan | `abs(x) <= 32` radians | 729,178 | 3 | 3 | 4 | 2.23 | 2.563 / 28.631 |
-| asin | `abs(x) <= 1` | 49,160 | 2 | 2 | 4 | 2.08 | 1.882 / 4.977 |
-| acos | `abs(x) <= 1` | 49,160 | 1 | 1 | 4 | 1.15 | 2.111 / 4.884 |
-| atan | finite `x` | 90,124 | 2 | 2 | 4 | 1.91 | 2.560 / 6.030 |
-| atan2 | both arguments normal | 639,068 | 3 | 3 | 4 | 2.56 | 3.273 / 9.035 |
-| exp | `-708 <= x <= 0x1.62e42fefa39efp+9` | 114,703 | 1 | 1 | 4 | 0.96 scalar / 1.00 NEON | 1.611 / 2.452 |
-| log | positive normal `x` | 32,773 | 2 | 2 | 4 | 1.96 | 1.528 / 2.073 |
-| pow | `0.5 <= x <= 2`, `abs(y) <= 1` | 540,771 | 2 | 2 | 4 | 1.50 | 4.006 / 70.161 |
+| Function | Inclusive fast domain | Additional hard cases | Scalar max | NEON max | Ceiling vs Cogitar | Observed true error (ULP) |
+|---|---|---:|---:|---:|---:|---:|
+| sin | `abs(x) <= 32` radians | 720,985 | 1 | 1 | 4 | 1.33 |
+| cos | `abs(x) <= 32` radians | 720,985 | 1 | 1 | 4 | 1.45 scalar / 1.44 NEON |
+| tan | `abs(x) <= 32` radians | 729,178 | 3 | 3 | 4 | 2.23 |
+| asin | `abs(x) <= 1` | 49,160 | 2 | 2 | 4 | 2.08 |
+| acos | `abs(x) <= 1` | 49,160 | 1 | 1 | 4 | 1.15 |
+| atan | finite `x` | 90,124 | 2 | 2 | 4 | 1.91 |
+| atan2 | both arguments normal | 639,068 | 3 | 3 | 4 | 2.56 |
+| exp | `-708 <= x <= 0x1.62e42fefa39efp+9` | 114,703 | 1 | 1 | 4 | 0.96 scalar / 1.00 NEON |
+| log | positive normal `x` | 32,773 | 2 | 2 | 4 | 1.96 |
+| pow | `0.5 <= x <= 2`, `abs(y) <= 1` | 540,771 | 2 | 2 | 4 | 1.50 |
 
-## PC results
+## x86-64 Linux results
 
 The x86 sweeps at `3956224` passed. SSE4.2 and AVX2 used 2²⁹ samples per
 function. AVX-512 used 2²⁴ samples per function under Intel SDE `-spr`;
