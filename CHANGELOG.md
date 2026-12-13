@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Polygon triangulation:** Ear clipping tracks only corners that can block a cut,
+  preserving triangle order as the outline shrinks.
+- **Linear maps:** Double-precision matrix inversion shares intermediate products
+  with its determinant check.
 - **Platforms:** Linux arm64 (aarch64) is now supported with Clang and GCC.
 - **BVH:** `Bvh::build` now produces the same node layout across standard
   libraries, including when many boxes share a centre.

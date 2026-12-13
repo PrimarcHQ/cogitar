@@ -340,6 +340,9 @@ using NativeLanes = Vec4;
 template <class V>
 struct Cofactors {
     V row0;
+    V row1;
+    V row2;
+    V row3;
     std::array<V, 4> minors;
 };
 
@@ -347,16 +350,32 @@ struct Cofactors {
 // Mat44::Inversed (Jolt/Math/Mat44.inl:664-818@cf16769bb0ed, MIT); no step fuses.
 template <class V>
 HX_FORCE_INLINE Cofactors<V> cofactors_of(V c0, V c1, V c2, V c3) noexcept {
-    V tmp = low_halves(c0, c1);
-    V row1 = low_halves(c2, c3);
-    const V row0 = even_lanes(tmp, row1);
-    row1 = odd_lanes(row1, tmp);
-    tmp = high_halves(c0, c1);
-    V row3 = high_halves(c2, c3);
-    V row2 = even_lanes(tmp, row3);
-    row3 = odd_lanes(row3, tmp);
+    V row0, row1, row2, row3;
+#if defined(COGITAR_WIDE_INVERSE)
+    if constexpr (std::is_same_v<V, NativeDoubleLanes>) {
+        const V ab{_mm256_unpacklo_pd(c0.lanes, c1.lanes)};
+        const V cd{_mm256_unpacklo_pd(c2.lanes, c3.lanes)};
+        const V ef{_mm256_unpackhi_pd(c0.lanes, c1.lanes)};
+        const V gh{_mm256_unpackhi_pd(c2.lanes, c3.lanes)};
+        row0 = low_halves(ab, cd);
+        row1 = low_halves(gh, ef);
+        row2 = high_halves(ab, cd);
+        row3 = high_halves(gh, ef);
+    } else
+#endif
+    {
+        const V ab = low_halves(c0, c1);
+        const V cd = low_halves(c2, c3);
+        row0 = even_lanes(ab, cd);
+        row1 = odd_lanes(cd, ab);
+        const V ef = high_halves(c0, c1);
+        const V gh = high_halves(c2, c3);
+        row2 = even_lanes(ef, gh);
+        row3 = odd_lanes(gh, ef);
+    }
+    const V original_row2 = row2;
 
-    tmp = swap_neighbours(mul(row2, row3));
+    V tmp = swap_neighbours(mul(row2, row3));
     V minor0 = mul(row1, tmp);
     V minor1 = mul(row0, tmp);
     tmp = swap_halves(tmp);
@@ -398,7 +417,44 @@ HX_FORCE_INLINE Cofactors<V> cofactors_of(V c0, V c1, V c2, V c3) noexcept {
     tmp = swap_halves(tmp);
     minor1 = sub(minor1, mul(row3, tmp));
     minor3 = add(mul(row1, tmp), minor3);
-    return {.row0 = row0, .minors = {minor0, minor1, minor2, minor3}};
+    return {row0, row1, original_row2, row3, {minor0, minor1, minor2, minor3}};
+}
+
+// The alternating rows already have their halves exchanged for the cofactors.
+// Their direct products are shared with that kernel; only the other pairings
+// need fresh products. Keep the independent determinant's reduction order.
+template <class V>
+HX_FORCE_INLINE f64 check_from_rows(const Cofactors<V>& k) noexcept {
+    const auto products = [](V pair) {
+        return std::bit_cast<Vec4d>(mul(pair, swap_neighbours(swap_halves(pair))));
+    };
+    const V top = mul(k.row0, k.row1);
+    const V bottom = mul(k.row2, k.row3);
+    const auto across = products(sub(low_halves(top, bottom), high_halves(top, bottom)));
+#if defined(COGITAR_WIDE_INVERSE)
+    if constexpr (std::is_same_v<V, NativeDoubleLanes>) {
+        // A cyclic shift forms all adjacent minors together. The wraparound
+        // minor has the opposite sign, so subtract its products below.
+        const auto cyclic = [](V a, V b) {
+            const V next_b{_mm256_permute4x64_pd(b.lanes, _MM_SHUFFLE(2, 1, 0, 3))};
+            const V next_a{_mm256_permute4x64_pd(a.lanes, _MM_SHUFFLE(0, 3, 2, 1))};
+            return sub(mul(a, next_b), mul(next_a, swap_halves(b)));
+        };
+        const V upper = cyclic(k.row0, k.row1);
+        const V lower = cyclic(k.row2, k.row3);
+        const auto around = std::bit_cast<Vec4d>(mul(upper, swap_halves(lower)));
+        return around.x - across.x - around.w - around.y - across.y + around.z;
+    }
+#endif
+    const V diagonal_top = mul(k.row0, swap_neighbours(k.row1));
+    const V diagonal_bottom = mul(k.row2, swap_neighbours(k.row3));
+    const auto diagonal = products(sub(low_halves(diagonal_top, diagonal_bottom),
+                                       swap_neighbours(high_halves(diagonal_top, diagonal_bottom))));
+    const V near_top = mul(k.row0, swap_halves(swap_neighbours(k.row1)));
+    const V near_bottom = mul(k.row2, swap_halves(swap_neighbours(k.row3)));
+    const auto adjacent = products(sub(even_lanes(near_top, near_bottom),
+                                       odd_lanes(near_top, near_bottom)));
+    return adjacent.x - across.x + diagonal.x + diagonal.y - across.y + adjacent.y;
 }
 
 template <class V, class M>
@@ -466,7 +522,13 @@ HX_FORCE_INLINE M inverse_with(const M& m) noexcept {
     // determinant cancels to zero there can leave det non-zero here. Checking determinant(m)
     // rejects exactly the matrices it calls singular. Every input feeds it through products
     // and sums, which keep Inf and NaN, so a finite value also proves the input finite.
-    const F checked_det = checked_determinant<V>(m);
+    const F checked_det = [&] {
+        if constexpr (std::is_same_v<F, f64>) {
+            return check_from_rows(k);
+        } else {
+            return checked_determinant<V>(m);
+        }
+    }();
     HX_ASSERT(std::isfinite(checked_det));
     HX_ASSERT(checked_det != F{0});
     const F reciprocal = F{1} / det;
