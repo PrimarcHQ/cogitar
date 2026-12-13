@@ -69,7 +69,7 @@ for tier in scalar sse42 avx2 avx512 neon; do
 done
 ```
 
-Use `-j6` for the Mac build. The sweep uses six workers and prints the selected
+Choose the build parallelism to suit the machine. The sweep uses six workers and prints the selected
 tier, count, maximum and first argmax in API argument order. A maximum above
 4 steps fails the run; unsupported forced tiers are skipped by the probe.
 Each unary sweep includes every binary32 in its fast domain, including both
@@ -101,10 +101,10 @@ scalar API directly in a loop with a volatile output. Set `COGITAR_PROFILE=1`
 to extend each trial for sampling. `pow wide` times both APIs on scalar and
 span inputs in the expanded domain.
 
-## Original Mac result
+## Original Apple M2 Max (arm64, macOS) result
 
-Apple M2 Max, Apple Clang 21.0.0, arm64 Release. Both sweep runs exited 0
-(scalar 183.255 s, NEON 99.961 s). Maxima count representable f32 steps
+Apple M2 Max, Apple Clang 21.0.0, arm64 Release. Both sweep runs exited 0.
+Maxima count representable f32 steps
 from ordinary Cogitar, with argument tuples in API order.
 
 | Function | Inputs per tier | Scalar max / argmax | NEON max / argmax |
@@ -125,30 +125,7 @@ The eight unary maxima are exhaustive on these tiers. For `atan2` and `pow`,
 slices, not a guaranteed bound for every pair. SSE4.2 and AVX2 matched these
 maxima at `90eff69` on the original `pow` domain.
 
-The original in-domain NEON timings were:
-
-| Function | Fast ns/element | Ordinary ns/element |
-|---|---:|---:|
-| sin | 0.598 | 2.302 |
-| cos | 0.700 | 2.133 |
-| tan | 0.740 | 2.056 |
-| asin | 0.689 | 4.411 |
-| acos | 0.768 | 4.708 |
-| atan | 0.849 | 2.051 |
-| atan2 | 1.166 | 3.724 |
-| exp | 0.450 | 1.522 |
-| log | 0.672 | 1.716 |
-| pow | 1.535 | 71.330 |
-
-Sin had the highest fast time in the first pass. Disassembly showed both
-polynomials and stack reloads for constants on its common path. One attempt
-reduced modulo π and evaluated just one polynomial, dropping the hot loop
-from 12 to 9 vector FMLAs. Eleven alternating baseline/candidate Release
-runs gave sin medians of 0.742 → 0.597 ns/element (−19.5%); observed ranges
-were 0.723–0.752 and 0.572–0.613, respectively (Mann–Whitney U=0).
-No harness, input or build-flag change was needed.
-
-## Scalar inline path and wider pow (PM1)
+## Scalar inline path and wider pow
 
 The public C++ inline path and the C scalar kernel share the same
 polynomials. If the compiler provides [`__builtin_assoc_barrier`][gcc-barrier],
@@ -176,32 +153,6 @@ Compiler and CMake references checked 2026-12-12.
 [cmake-link-only]: https://cmake.org/cmake/help/latest/policy/CMP0131.html
 [msvc-fp]: https://learn.microsoft.com/en-us/cpp/build/reference/fp-specify-floating-point-behavior#fpcontract
 
-The timings below are from the original inline prototype, before the
-consumer-flag fix. They are not timings for the current implementation.
-
-On M2 Max with Apple Clang 21.0.0, macOS `sample` (4 s, 1 ms interval;
-`sample -help`, checked 2026-12-12) found the following leaf samples before:
-sin 2,664 kernel / 281 wrapper / 127 caller, cos 2,703 / 235 / 138, and
-pow 2,935 / 89 / 51. After inlining, all reported leaf samples were in
-the callers (sin 3,062, cos 3,080, pow 3,082). Disassembly confirmed two
-calls per in-domain value before and none after. The wrapper was not the
-majority of CPU time.
-
-Same-input Release throughput, median of seven paired runs, ns/element:
-
-| Profile case | Before | After |
-|---|---:|---:|
-| Scalar sin | 3.755 | 2.958 |
-| Scalar cos | 4.001 | 3.443 |
-| Scalar tan | 4.533 | 4.060 |
-| Scalar pow | 9.018 | 7.889 |
-| NEON span pow | 1.534 | 1.552 |
-
-The paired pow inputs keep the old domain for comparability. On the expanded
-domain, `pow wide` measured 7.900 ns fast vs 14.560 ns ordinary on scalar,
-and 1.548 vs 6.273 ns/element on NEON spans. These are throughput figures
-for this harness, not the comparison library's timings.
-
 The old pow domain was `0.5f <= x <= 2.0f` and `|y| <= 2`. On 4,194,304
 seeded pairs with word-uniform bases in `[2^-8, 2^8]` and `|y| <= 2`, the
 existing composition missed by 17 ULP. Replacing only exp with a double
@@ -212,9 +163,9 @@ by 8 ULP. The limiting error is upstream of reconstruction: reducing log
 and the product to f32 loses too much absolute precision as `|y log(x)|`
 grows. The smaller expansion uses `0.4f <= x <= 2.5f` and `|y| <= 2` with
 the same polynomial and a 4-ULP empirical ceiling against ordinary pow.
-Across all 733,583,796 pairs on each Mac tier, the maximum stayed at 3 ULP
-on scalar and NEON; the first argmax was `(0x1.e9b3c6p-2, -0x1.ep+0)` on
-both. Both sweeps exited 0 (scalar 189.545 s, NEON 99.787 s), with all other
+Across all 733,583,796 pairs on each tier of Apple M2 Max (arm64, macOS), the
+maximum stayed at 3 ULP on scalar and NEON; the first argmax was `(0x1.e9b3c6p-2, -0x1.ep+0)` on
+both. Both sweeps exited 0, with all other
 maxima and first argmaxes unchanged and no scalar/span bit mismatches.
 
 ## Scalar reduction and atan fit (2026-12-12)

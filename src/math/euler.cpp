@@ -62,8 +62,7 @@ A extract(const M& m, EulerOrder order) noexcept {
 
 template<class M>
 void check_rotation(const M& m) noexcept {
-    using T = decltype(determinant(m));
-    constexpr T slop = static_cast<T>(mat3x4_from_rotation_column_slop);
+    constexpr auto slop = static_cast<decltype(length(m.columns[0]))>(mat3x4_from_rotation_column_slop);
     for (int i = 0; i < 3; ++i) {
         const auto& v = m.columns[i];
         HX_CHECK(std::abs(length(v) - 1) <= slop);

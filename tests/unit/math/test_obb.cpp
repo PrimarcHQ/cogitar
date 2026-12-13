@@ -17,9 +17,8 @@ constexpr Obb turned{{3, 4, 5}, {2, 1, 3}, cycle};
 
 // Sandwich products avoid both the production rotation matrix and f32 corners.
 Vec3d rotated(Quat q, Vec3d v, bool inverse = false) {
-    const f64 qx = static_cast<f64>(q.x), qy = static_cast<f64>(q.y), qz = static_cast<f64>(q.z),
-              qw = static_cast<f64>(q.w);
-    const Quatd a{qx, qy, qz, qw}, b{-qx, -qy, -qz, qw};
+    const Quatd a{static_cast<f64>(q.x), static_cast<f64>(q.y), static_cast<f64>(q.z), static_cast<f64>(q.w)},
+        b{-static_cast<f64>(q.x), -static_cast<f64>(q.y), -static_cast<f64>(q.z), static_cast<f64>(q.w)};
     const Quatd p{v.x, v.y, v.z, 0};
     const auto r = inverse ? b * p * a : a * p * b;
     return Vec3d{r.x, r.y, r.z} / dot(a, a);

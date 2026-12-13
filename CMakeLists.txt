@@ -8,7 +8,7 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR AND NOT CMAKE_TOOLCHAIN_FI
         find_program(CMAKE_CXX_COMPILER NAMES clang++ REQUIRED)
     endif()
 endif()
-project(cogitar VERSION 1.1.0 LANGUAGES C CXX)
+project(cogitar VERSION 1.2.1 LANGUAGES C CXX)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 include(GNUInstallDirs)
@@ -104,8 +104,6 @@ if(NOT cogitar_native_msvc)
         "$<$<COMPILE_LANG_AND_ID:C,GNU>:-fno-tree-vectorize>"
         "$<$<COMPILE_LANG_AND_ID:CXX,GNU>:-fno-tree-vectorize>")
 endif()
-# Silent float-to-double promotion changes rounding, so C++ sources and tests must make it explicit.
-set(cogitar_warn "$<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang,GNU>:-Wdouble-promotion>")
 set(cogitar_core_math_sources
     src/math/vendor/core-math/f32/sinf.c src/math/vendor/core-math/f32/cosf.c
     src/math/vendor/core-math/f32/tanf.c src/math/vendor/core-math/f32/expf.c
@@ -161,9 +159,13 @@ target_compile_definitions(hx_base PRIVATE COGITAR_LIBRARY_SOURCE)
 if(COGITAR_SCALAR_ONLY)
     target_compile_definitions(hx_base PUBLIC HX_SIMD_FORCE_SCALAR)
 endif()
-target_compile_options(hx_base PRIVATE ${cogitar_fp} "${cogitar_no_vector}" "${cogitar_warn}")
-target_compile_options(cogitar PRIVATE ${cogitar_fp} "${cogitar_no_vector}" "${cogitar_warn}")
+target_compile_options(hx_base PRIVATE ${cogitar_fp} "${cogitar_no_vector}")
+target_compile_options(cogitar PRIVATE ${cogitar_fp} "${cogitar_no_vector}")
 target_compile_options(cogitar INTERFACE ${cogitar_consumer_fp})
+# Public headers must stay clean for consumers who build with -Wdouble-promotion -Werror.
+set(cogitar_warnings "$<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang,GNU>:-Wdouble-promotion>")
+target_compile_options(hx_base PRIVATE "${cogitar_warnings}")
+target_compile_options(cogitar PRIVATE "${cogitar_warnings}")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(cogitar PRIVATE m)
 endif()

@@ -229,10 +229,9 @@ void Bvh::query_ray(const Ray& ray, f32 max_distance_m, Visit&& visit) const {
             if (next_m < max_distance_m) max_distance_m = next_m;
             continue;
         }
-        const f64 entry1_m = conservative_ray_entry_m(setup, nodes_[node.child1].box_m,
-                                                        static_cast<f64>(max_distance_m));
-        const f64 entry2_m = conservative_ray_entry_m(setup, nodes_[node.child2].box_m,
-                                                        static_cast<f64>(max_distance_m));
+        const f64 reach_m = static_cast<f64>(max_distance_m);
+        const f64 entry1_m = conservative_ray_entry_m(setup, nodes_[node.child1].box_m, reach_m);
+        const f64 entry2_m = conservative_ray_entry_m(setup, nodes_[node.child2].box_m, reach_m);
         const bool hit1 = entry1_m >= 0.0;
         const bool hit2 = entry2_m >= 0.0;
         if (hit1 && hit2) {

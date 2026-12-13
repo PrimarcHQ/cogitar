@@ -1,6 +1,6 @@
 """Emit binary32/64 fixtures using MPFR 4.2, not the engine or platform libm.
 
-Run on the PC: python3 tests/unit/math/generate_oracle.py > <scratch>/oracle_cases.inc
+Run on x86-64 Linux: python3 tests/unit/math/generate_oracle.py > <scratch>/oracle_cases.inc
 Each value is rounded twice independently at 256 and 512 bits, then narrowed
 directly to the target format with ties to even; reject disagreement.
 """
