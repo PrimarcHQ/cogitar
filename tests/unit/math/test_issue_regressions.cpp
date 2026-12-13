@@ -196,7 +196,7 @@ TEST_CASE_TEMPLATE("decomposition preserves a reflected quarter turn", M, Mat3x4
     const auto rebuilt = to_mat3x4(t);
     for (usize i = 0; i < 4; ++i)
         check_axis(rebuilt.columns[i], matrix.columns[i], 4);
-    matrix.columns[1].x += 0.25;
+    matrix.columns[1].x += static_cast<decltype(matrix.columns[1].x)>(0.25);
     CHECK(decompose(matrix).status == TransformStatus::shear);
 }
 
