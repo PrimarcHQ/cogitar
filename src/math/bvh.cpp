@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 
 namespace hx::math {
 namespace {
@@ -390,7 +391,7 @@ Aabb Bvh::root_bounds() const noexcept {
     return nodes_[root_].box_m;
 }
 
-u32 Bvh::build_range(u32* items, u32 count, u32 depth) {
+u32 Bvh::build_range(u32* items, u32* scratch, u32 count, u32 depth) {
     HX_ASSERT(count >= 1);
     if (count == 1) return items[0];
 
@@ -459,21 +460,31 @@ u32 Bvh::build_range(u32* items, u32 count, u32 depth) {
             sweep_items += bin_items[split + 1];
         }
         if (best_split < bin_count) {
-            u32* middle = std::partition(
-                items, items + count, [&](u32 item) { return bin_of(item) <= best_split; });
-            left_count = static_cast<u32>(middle - items);
-            HX_ASSERT(left_count == best_left && left_count > 0 && left_count < count);
+            // The sweep gives both write offsets. Preserve input index order on both
+            // sides, including coincident subtrees that split without another comparison.
+            u32 left = 0;
+            u32 right = best_left;
+            for (u32 i = 0; i < count; ++i) {
+                const u32 item = items[i];
+                scratch[bin_of(item) <= best_split ? left++ : right++] = item;
+            }
+            HX_ASSERT(left == best_left && right == count && left > 0 && left < count);
+            left_count = best_left;
+            std::swap(items, scratch);
             partitioned = true;
         }
     }
     if (!partitioned && count > 2 && axis_extent_m > 0.0) {
-        std::nth_element(items, items + left_count, items + count, [&](u32 a, u32 b) {
-            return centre_m(nodes_[a].box_m, split_axis) < centre_m(nodes_[b].box_m, split_axis);
+        // At the depth limit even the order within each half matters for later ties.
+        std::sort(items, items + count, [&](u32 a, u32 b) {
+            const f64 ca = centre_m(nodes_[a].box_m, split_axis);
+            const f64 cb = centre_m(nodes_[b].box_m, split_axis);
+            return ca == cb ? a < b : ca < cb;
         });
     }
 
-    const u32 left = build_range(items, left_count, depth + 1);
-    const u32 right = build_range(items + left_count, count - left_count, depth + 1);
+    const u32 left = build_range(items, scratch, left_count, depth + 1);
+    const u32 right = build_range(items + left_count, scratch + left_count, count - left_count, depth + 1);
     const u32 node = allocate_node();
     nodes_[node].child1 = left;
     nodes_[node].child2 = right;
@@ -514,9 +525,10 @@ void Bvh::build(std::span<const Aabb> bounds_m, std::span<const u64> user_data) 
         nodes_[leaf].user_data = user_data.empty() ? i : user_data[i];
     }
     proxy_count_ = count;
-    std::vector<u32> items(count);
+    // Alternate the two halves at each split to avoid per-node allocations and copies back.
+    std::vector<u32> items(static_cast<usize>(count) * 2);
     for (u32 i = 0; i < count; ++i) items[i] = i;
-    root_ = build_range(items.data(), count, 0);
+    root_ = build_range(items.data(), items.data() + count, count, 0);
     nodes_[root_].parent = null_node;
 }
 

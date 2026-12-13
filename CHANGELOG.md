@@ -1,5 +1,10 @@
 # Release notes
 
+## Unreleased
+
+- **BVH:** `Bvh::build` now produces the same node layout across standard
+  libraries, including when many boxes share a centre.
+
 ## 1.1.0
 
 - **Linear maps:** `Mat3` and `Mat3d` store 3×3 matrices without padding, with
