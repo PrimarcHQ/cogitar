@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 1.2.0
 
 - **BVH:** `Bvh::build` now produces the same node layout across standard
   libraries, including when many boxes share a centre.
