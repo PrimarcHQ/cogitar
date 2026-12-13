@@ -7,6 +7,8 @@
   size query with a span-based builder and an `IntoError` ending in
   `scratch_exhausted` and `output_too_small`. A smaller workspace can be retried
   at the queried size without changing the vertex limit.
+- **Tests:** the library's own tests now build without `-Wdouble-promotion`
+  warnings under GCC. The library itself is unchanged.
 
 ## 1.2.0
 
