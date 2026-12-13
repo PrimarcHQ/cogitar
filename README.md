@@ -84,13 +84,17 @@ ctest --test-dir build -C Release
 
 See [docs/build.md](docs/build.md) for details and Windows builds.
 
+CI runs CTest on pull requests and pushes to `development` and `production`.
+It forces each SIMD tier supported by the runner. To run the same checks
+without local timing reports, configure with `-DCOGITAR_TEST_TIMINGS=OFF`.
+
 ## Platforms
 
 | Platform | Compiler |
 | --- | --- |
 | Linux x64 | Clang, GCC |
 | macOS x64 and arm64 | Clang, Apple Clang |
-| Windows x64 | MSVC and clang-cl (tested under Wine) |
+| Windows x64 | MSVC and clang-cl (Git Bash for tier tests) |
 
 ## Licence
 
