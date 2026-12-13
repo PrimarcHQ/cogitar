@@ -12,6 +12,8 @@ cmake --install build --config Release --prefix build/prefix
 ## Windows
 
 Use a Visual Studio generator with `-A x64`. Add `-T ClangCL` for clang-cl.
+On Windows hosts, install Git Bash before configuring with tests enabled.
+CTest uses it to run the forced SIMD tier tests.
 
 To test under Wine on Linux, run `scripts/test-windows-wine.sh /path/to/xwin/sdk`
 for clang-cl or `scripts/test-windows-msvc-wine.sh /path/to/msvc` for MSVC.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Platforms:** Linux arm64 (aarch64) is now supported with Clang and GCC.
 - **BVH:** `Bvh::build` now produces the same node layout across standard
   libraries, including when many boxes share a centre.
 - **Symmetric eigendecomposition:** `eigen_symmetric` returns descending
