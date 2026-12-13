@@ -1,0 +1,103 @@
+name: Tests
+
+on:
+  pull_request:
+    branches: [development, production]
+  push:
+    branches: [development, production]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux x64 / ${{ matrix.cc }} / ${{ matrix.config }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc-14, clang-20]
+        config: [Release, Debug]
+        include:
+          - cc: gcc-14
+            cxx: g++-14
+          - cc: clang-20
+            cxx: clang++-20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install C++23 toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-14 ${{ matrix.cc }}
+      - name: Configure
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DCOGITAR_TEST_TIMINGS=OFF
+      - run: cmake --build build --parallel 4
+      - run: ctest --test-dir build --parallel 4 --output-on-failure --no-tests=error
+
+  linux-arm64:
+    name: Linux arm64 / Clang
+    # Enable after LA1 adds Linux arm64 CPU detection and NEON support.
+    if: false
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install C++23 toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-14 clang-20
+      - name: Configure
+        env:
+          CC: clang-20
+          CXX: clang++-20
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCOGITAR_TEST_TIMINGS=OFF
+      - run: cmake --build build --parallel 4
+      - run: ctest --test-dir build --parallel 4 --output-on-failure --no-tests=error
+
+  windows:
+    name: Windows x64 / ${{ matrix.compiler }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: MSVC
+            toolset: ''
+          - compiler: clang-cl
+            toolset: -T ClangCL
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build -A x64 ${{ matrix.toolset }} -DCOGITAR_TEST_TIMINGS=OFF
+      - run: cmake --build build --config Release --parallel 4
+      - run: ctest --test-dir build -C Release --parallel 4 --output-on-failure --no-tests=error
+
+  macos:
+    name: macOS arm64 / AppleClang
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Configure
+        env:
+          CC: /usr/bin/clang
+          CXX: /usr/bin/clang++
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCOGITAR_TEST_TIMINGS=OFF
+      - run: cmake --build build --parallel 4
+      - run: ctest --test-dir build --parallel 4 --output-on-failure --no-tests=error
