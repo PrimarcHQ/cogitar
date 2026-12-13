@@ -5,19 +5,18 @@
 #include "cogitar/base/cpu.hpp"
 #include "cogitar/base/types.hpp"
 
-#include <arm_acle.h>
+#if defined(HX_PLATFORM_LINUX)
+#include <asm/hwcap.h>
+#include <sys/auxv.h>
+#else
 #include <sys/sysctl.h>
+#endif
 #include <unistd.h>
 
 #include <array>
 #include <atomic>
 #include <optional>
 #include <string_view>
-
-#if defined(HX_PLATFORM_MACOS)
-#else
-#error "The ARM64 CPU layer reads macOS sysctl keys; no other ARM64 platform is built yet."
-#endif
 
 namespace hx::cpu {
 
@@ -34,10 +33,44 @@ constinit bool g_startup_baseline_check_ran = false;
 
 struct FeatureKey {
     Feature feature;
+#if defined(HX_PLATFORM_LINUX)
+    unsigned long hwcap;
+    unsigned long hwcap2;
+#else
     const char* key;
+#endif
     std::string_view name;
 };
 
+#if defined(HX_PLATFORM_LINUX)
+// Linux Documentation/arch/arm64/elf_hwcaps.rst and arch/arm64/include/uapi/asm/hwcap.h
+// (read 2026-12-13). Older userspace headers can predate the kernel's SME flags.
+#ifndef HWCAP2_SME
+#define HWCAP2_SME (1UL << 23)
+#endif
+#ifndef HWCAP2_SME2
+#define HWCAP2_SME2 (1UL << 37)
+#endif
+constexpr std::array<FeatureKey, feature_count - 1> feature_keys{{
+    {Feature::neon, HWCAP_ASIMD, 0, "neon"},
+    {Feature::fp16, HWCAP_FPHP | HWCAP_ASIMDHP, 0, "fp16"},
+    {Feature::dotprod, HWCAP_ASIMDDP, 0, "dotprod"},
+    {Feature::i8mm, 0, HWCAP2_I8MM, "i8mm"},
+    {Feature::bf16, 0, HWCAP2_BF16, "bf16"},
+    {Feature::fhm, HWCAP_ASIMDFHM, 0, "fhm"},
+    {Feature::rdm, HWCAP_ASIMDRDM, 0, "rdm"},
+    {Feature::crc32, HWCAP_CRC32, 0, "crc32"},
+    {Feature::aes, HWCAP_AES, 0, "aes"},
+    {Feature::sha1, HWCAP_SHA1, 0, "sha1"},
+    {Feature::sha256, HWCAP_SHA2, 0, "sha256"},
+    {Feature::sha512, HWCAP_SHA512, 0, "sha512"},
+    {Feature::sha3, HWCAP_SHA3, 0, "sha3"},
+    {Feature::sve, HWCAP_SVE, 0, "sve"},
+    {Feature::sve2, 0, HWCAP2_SVE2, "sve2"},
+    {Feature::sme, 0, HWCAP2_SME, "sme"},
+    {Feature::sme2, 0, HWCAP2_SME2, "sme2"},
+}};
+#else
 // An unknown sysctl key means the optional feature is unavailable.
 constexpr std::array<FeatureKey, feature_count - 1> feature_keys{{
     {.feature = Feature::neon, .key = "hw.optional.arm.AdvSIMD", .name = "neon"},
@@ -58,6 +91,7 @@ constexpr std::array<FeatureKey, feature_count - 1> feature_keys{{
     {.feature = Feature::sme, .key = "hw.optional.arm.FEAT_SME", .name = "sme"},
     {.feature = Feature::sme2, .key = "hw.optional.arm.FEAT_SME2", .name = "sme2"},
 }};
+#endif
 
 constexpr u64 bit(Feature feature) noexcept {
     return u64{1} << static_cast<u32>(feature);
@@ -89,6 +123,7 @@ constexpr FpControl flush_mask = fpcr_flush_to_zero | fpcr_flush_to_zero_f16;
 constexpr FpControl non_ieee_bits =
     trap_enable_bits | flush_mask | fpcr_default_nan | fpcr_rounding_mask;
 
+#if defined(HX_PLATFORM_MACOS)
 std::optional<i32> read_sysctl_key(const char* key) noexcept {
     i32 value = 0;
     usize size_bytes = sizeof(value);
@@ -100,12 +135,21 @@ std::optional<i32> read_sysctl_key(const char* key) noexcept {
     }
     return value;
 }
+#endif
 
 u64 detect_bits(detail::FeatureKeyReader reader) noexcept {
     HX_CHECK(reader != nullptr);
     u64 bits = always_present_bits;
+#if defined(HX_PLATFORM_LINUX)
+    const auto hwcap = reader(AT_HWCAP);
+    const auto hwcap2 = reader(AT_HWCAP2);
+#endif
     for (const FeatureKey& entry : feature_keys) {
+#if defined(HX_PLATFORM_LINUX)
+        if ((hwcap & entry.hwcap) == entry.hwcap && (hwcap2 & entry.hwcap2) == entry.hwcap2) {
+#else
         if (reader(entry.key) == 1) {
+#endif
             bits |= bit(entry.feature);
         }
     }
@@ -141,7 +185,7 @@ void write_stderr(std::string_view message) noexcept {
             write_stderr(entry.name);
         }
     }
-    write_stderr(". The ARM64 build needs Advanced SIMD (hw.optional.arm.AdvSIMD).\n");
+    write_stderr(". The ARM64 build needs Advanced SIMD.\n");
     _exit(baseline_missing_exit_code);
 }
 
@@ -153,8 +197,17 @@ void check_bits(u64 detected_bits, u64 required_bits) noexcept {
     g_startup_baseline_check_ran = true;
 }
 
-// The sysctl expects an eight-byte value; shorter padding can cause false sharing.
 void check_cache_line() noexcept {
+#if defined(HX_PLATFORM_LINUX)
+    // Some libcs omit this query or return zero/-1. Keep the build padding in that case.
+    // A larger line can cause false sharing, not incorrect results.
+#ifdef _SC_LEVEL1_DCACHE_LINESIZE
+    if (sysconf(_SC_LEVEL1_DCACHE_LINESIZE) > HX_CACHE_LINE_BYTES) {
+        write_stderr("cogitar: L1 data cache lines exceed the build's cache padding.\n");
+    }
+#endif
+#else
+    // The sysctl expects an eight-byte value.
     i64 line_bytes = 0;
     usize size_bytes = sizeof(line_bytes);
     const bool is_read =
@@ -165,13 +218,16 @@ void check_cache_line() noexcept {
     }
     write_stderr("cogitar: hw.cachelinesize differs from the build's HX_CACHE_LINE_BYTES.\n");
     _exit(baseline_missing_exit_code);
+#endif
 }
 
 }
 
 // Mach-O orders initializers only within one object; first use in another object can run detection.
+#if defined(HX_COMPILER_CLANG)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wglobal-constructors"
+#endif
 
 HX_CONSTRUCTOR(101) void check_baseline_at_startup() noexcept {
     const u64 start_ticks = ticks();
@@ -181,7 +237,9 @@ HX_CONSTRUCTOR(101) void check_baseline_at_startup() noexcept {
     require_ieee_fp_environment();
 }
 
+#if defined(HX_COMPILER_CLANG)
 #pragma clang diagnostic pop
+#endif
 
 FeatureSet build_baseline() noexcept {
     FeatureSet baseline;
@@ -191,7 +249,11 @@ FeatureSet build_baseline() noexcept {
 }
 
 FeatureSet detect_features() noexcept {
+#if defined(HX_PLATFORM_LINUX)
+    return detail::detect_features_with(getauxval);
+#else
     return detail::detect_features_with(read_sysctl_key);
+#endif
 }
 
 void check_baseline(FeatureSet detected, FeatureSet required) noexcept {
@@ -206,12 +268,16 @@ bool startup_baseline_check_ran() noexcept {
     return g_startup_baseline_check_ran;
 }
 
+// GCC versions without the ACLE system-register intrinsics also support these instructions.
 u64 ticks() noexcept {
-    return __arm_rsr64("cntvct_el0");
+    u64 counter;
+    asm volatile("mrs %0, cntvct_el0" : "=r"(counter));
+    return counter;
 }
 
 u64 ticks_per_s() noexcept {
-    const u64 frequency = __arm_rsr64("cntfrq_el0");
+    u64 frequency;
+    asm volatile("mrs %0, cntfrq_el0" : "=r"(frequency));
     HX_ASSERT(frequency != 0);
     HX_ASSERT(frequency <= ticks_per_s_max);
     return frequency;
@@ -222,11 +288,13 @@ std::optional<u64> stated_ticks_per_s() noexcept {
 }
 
 void pause() noexcept {
-    __yield();
+    asm volatile("yield" ::: "memory");
 }
 
 FpControl fp_control() noexcept {
-    return __arm_rsr64("fpcr");
+    FpControl value;
+    asm volatile("mrs %0, fpcr" : "=r"(value));
+    return value;
 }
 
 bool is_ieee_fp_environment() noexcept {
@@ -241,12 +309,11 @@ void require_ieee_fp_environment() noexcept {
     }
 }
 
-void set_fp_control(FpControl value) noexcept {
-    HX_CHECK((value & ~fpcr_defined_bits) == 0);
-    __arm_wsr64("fpcr", value);
-}
-
 namespace {
+
+void write_fpcr(FpControl value) noexcept {
+    asm volatile("msr fpcr, %0" : : "r"(value) : "memory");
+}
 
 constexpr u32 scoped_fp_mask_shift = 32;
 
@@ -256,13 +323,18 @@ u64 pack_scoped_fp_state(FpControl saved, FpControl mask) noexcept {
 
 }
 
+void set_fp_control(FpControl value) noexcept {
+    HX_CHECK((value & ~fpcr_defined_bits) == 0);
+    write_fpcr(value);
+}
+
 // Restore only masked bits so changes to other fields survive.
 ScopedFpControl::ScopedFpControl(FpControl value, FpControl mask) noexcept {
     const FpControl saved = fp_control();
     HX_CHECK_MSG((mask & ~fpcr_defined_bits) == 0, "ScopedFpControl mask sets reserved FPCR bits.");
     HX_CHECK_MSG((value & ~mask) == 0, "ScopedFpControl value is outside its mask.");
     state_ = pack_scoped_fp_state(saved, mask);
-    __arm_wsr64("fpcr", (saved & ~mask) | value);
+    write_fpcr((saved & ~mask) | value);
 }
 
 ScopedFpControl::~ScopedFpControl() {
@@ -270,7 +342,7 @@ ScopedFpControl::~ScopedFpControl() {
     const FpControl mask = static_cast<u32>(state_ >> scoped_fp_mask_shift);
     HX_ASSERT((mask & ~fpcr_defined_bits) == 0);
     HX_ASSERT((saved & ~fpcr_defined_bits) == 0);
-    __arm_wsr64("fpcr", (fp_control() & ~mask) | (saved & mask));
+    write_fpcr((fp_control() & ~mask) | (saved & mask));
 }
 
 ScopedNonSimulationFlush::ScopedNonSimulationFlush() noexcept : control_(flush_mask, flush_mask) {}
@@ -286,7 +358,7 @@ FeatureSet detect_features_with(FeatureKeyReader reader) noexcept {
 }
 
 u64 detect_and_check_baseline() noexcept {
-    const u64 detected_bits = detect_bits(read_sysctl_key);
+    const u64 detected_bits = detect_features().bits;
     check_bits(detected_bits, baseline_bits);
     check_cache_line();
     const u64 bits = detected_bits | detected_bit;

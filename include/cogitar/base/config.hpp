@@ -96,6 +96,7 @@
 #if defined(HX_PLATFORM_MACOS)
 #define HX_CACHE_LINE_BYTES 128
 #elif defined(HX_PLATFORM_LINUX)
+// Match Linux arch/arm64/include/asm/cache.h (L1_CACHE_SHIFT = 6, read 2026-12-13).
 #define HX_CACHE_LINE_BYTES 64
 #else
 #error "Unknown platform for ARM64."

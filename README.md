@@ -88,7 +88,7 @@ See [docs/build.md](docs/build.md) for details and Windows builds.
 
 | Platform | Compiler |
 | --- | --- |
-| Linux x64 | Clang, GCC |
+| Linux x64 and arm64 (aarch64) | Clang, GCC |
 | macOS x64 and arm64 | Clang, Apple Clang |
 | Windows x64 | MSVC and clang-cl (tested under Wine) |
 
