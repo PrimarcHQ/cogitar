@@ -62,7 +62,7 @@ A extract(const M& m, EulerOrder order) noexcept {
 
 template<class M>
 void check_rotation(const M& m) noexcept {
-    constexpr auto slop = mat3x4_from_rotation_column_slop;
+    constexpr auto slop = static_cast<decltype(length(m.columns[0]))>(mat3x4_from_rotation_column_slop);
     for (int i = 0; i < 3; ++i) {
         const auto& v = m.columns[i];
         HX_CHECK(std::abs(length(v) - 1) <= slop);
@@ -76,8 +76,11 @@ A nearest(A angles, EulerOrder order, A hint) noexcept {
     using T = decltype(angles.x_rad);
     constexpr f64 pi = std::numbers::pi, turn = 2 * pi;
     const int middle = axes(order).middle;
-    const f64 h[]{hint.x_rad, hint.y_rad, hint.z_rad};
-    f64 values[2][3]{{angles.x_rad, angles.y_rad, angles.z_rad}, {}};
+    const f64 h[]{static_cast<f64>(hint.x_rad), static_cast<f64>(hint.y_rad),
+                  static_cast<f64>(hint.z_rad)};
+    f64 values[2][3]{{static_cast<f64>(angles.x_rad), static_cast<f64>(angles.y_rad),
+                      static_cast<f64>(angles.z_rad)},
+                     {}};
     f64 distance[2]{};
     for (int i = 0; i < 3; ++i) {
         HX_CHECK(std::isfinite(h[i]));

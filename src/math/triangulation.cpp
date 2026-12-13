@@ -621,7 +621,7 @@ bool finite_in_range(Vec2d p) noexcept {
 std::vector<Vec2d> widen(std::span<const Vec2> points) {
     std::vector<Vec2d> out;
     out.reserve(points.size());
-    for (const Vec2 p : points) out.push_back({p.x, p.y});
+    for (const Vec2 p : points) out.push_back({static_cast<f64>(p.x), static_cast<f64>(p.y)});
     return out;
 }
 

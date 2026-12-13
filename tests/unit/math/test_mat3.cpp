@@ -60,7 +60,7 @@ TEST_CASE_TEMPLATE("mat3 shear distinguishes rows from columns", M, Mat3, Mat3d)
 TEST_CASE_TEMPLATE("mat3 rejects singular and non-finite inverses", M, Mat3, Mat3d) {
     using S = decltype(M{}.columns[0].x);
     CHECK_FALSE(try_inverse(diagonal<M>(1, 0, 1)));
-    CHECK_FALSE(try_inverse(diagonal<M>(1, std::numeric_limits<S>::infinity(), 1)));
+    CHECK_FALSE(try_inverse(diagonal<M>(1, static_cast<f64>(std::numeric_limits<S>::infinity()), 1)));
     const auto result = try_inverse(diagonal<M>(1, 2, 4));
     REQUIRE(result.has_value());
     check_columns(*result, diagonal<M>(1, 0.5, 0.25));
@@ -180,7 +180,7 @@ TEST_CASE_TEMPLATE("eigen residual, trace and orthogonality hold across scales",
     hx::test::MathRandom random(0x35eeda);
     for (int i = 0; i < 2048; ++i) {
         const T scale = std::ldexp(T(1), i % 81 - 40);
-        auto sample = [&] { return scale * (2 * random.next_f32_unit() - 1); };
+        auto sample = [&] { return scale * static_cast<T>(2 * random.next_f32_unit() - 1); };
         const T xy = sample(), xz = sample(), yz = sample();
         check_eigen(M{{{sample(), xy, xz}, {xy, sample(), yz}, {xz, yz, sample()}}});
     }

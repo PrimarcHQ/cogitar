@@ -1,4 +1,4 @@
-// Regenerate on the PC with generate_inverse_trig_replay.py. Do not edit by hand.
+// Regenerate on x86-64 Linux with generate_inverse_trig_replay.py. Do not edit by hand.
 
 constexpr ReplayDigests replay_mpfr_32{
     0x937a06d148152ec1ull,

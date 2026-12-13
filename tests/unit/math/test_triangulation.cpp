@@ -298,7 +298,7 @@ TEST_CASE("polygon_f32_overload_matches_the_f64_result") {
     REQUIRE(result.status == TriangulationStatus::ok);
     CHECK(result.triangles.size() == 3 * (68 + 2 - 2));
     Shape rounded;
-    for (const Vec2 v : narrow) rounded.vertices.push_back({v.x, v.y});
+    for (const Vec2 v : narrow) rounded.vertices.push_back({static_cast<f64>(v.x), static_cast<f64>(v.y)});
     rounded.ring_sizes = shape.ring_sizes;
     expect_exact_cover(rounded, result.triangles, 11);
 }
@@ -587,7 +587,7 @@ TEST_CASE("delaunay_f32_overload_triangulates_the_widened_points") {
     for (u32 i = 0; i < 5000; ++i) {
         const Vec2 q{static_cast<f32>(unit(random) * 100), static_cast<f32>(unit(random) * 100)};
         narrow.push_back(q);
-        wide.push_back({q.x, q.y});
+        wide.push_back({static_cast<f64>(q.x), static_cast<f64>(q.y)});
     }
     expect_valid(wide, delaunay_triangulate(std::span<const Vec2>(narrow)));
 }

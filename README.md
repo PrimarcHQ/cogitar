@@ -39,7 +39,7 @@ auto distance = hx::math::length(hx::math::Vec3{3, 4, 0}); // 5
 With an installed package on `CMAKE_PREFIX_PATH`:
 
 ```cmake
-find_package(cogitar 1.1 CONFIG REQUIRED)
+find_package(cogitar 1.2 CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE cogitar::cogitar)
 ```
 
@@ -56,7 +56,7 @@ Or fetch the source:
 ```cmake
 include(FetchContent)
 FetchContent_Declare(cogitar GIT_REPOSITORY https://github.com/PrimarcHQ/cogitar.git
-    GIT_TAG v1.1.0)
+    GIT_TAG v1.2.0)
 FetchContent_MakeAvailable(cogitar)
 target_link_libraries(my_app PRIVATE cogitar::cogitar)
 ```

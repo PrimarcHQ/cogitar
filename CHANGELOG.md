@@ -6,12 +6,22 @@
   preserving triangle order as the outline shrinks.
 - **Linear maps:** Double-precision matrix inversion shares intermediate products
   with its determinant check.
+- **Tests:** the library's own tests now build without `-Wdouble-promotion`
+  warnings under GCC. The library itself is unchanged.
+
+## 1.2.0
+
 - **Platforms:** Linux arm64 (aarch64) is now supported with Clang and GCC.
+  NEON is detected at run time through the kernel's hardware capabilities.
+- **Continuous integration:** a GitHub Actions workflow builds and runs the tests
+  on every push and pull request.
 - **BVH:** `Bvh::build` now produces the same node layout across standard
   libraries, including when many boxes share a centre.
 - **Symmetric eigendecomposition:** `eigen_symmetric` returns descending
   eigenvalues and a right-handed orthonormal basis for `Mat3` and `Mat3d`.
   `Mat3f` is an alias for `Mat3`. See [Linear maps](docs/mat3.md).
+- **Warnings:** the public headers are clean under `-Wdouble-promotion`, for users who
+  build with warnings as errors.
 
 ## 1.1.0
 
@@ -161,13 +171,13 @@ CPUs at startup.
 Results may vary by tier and between vector lanes and scalar tails. Inputs outside
 the approximation domains use ordinary Cogitar. The test ceiling is four
 representable steps from ordinary Cogitar, **not** a uniform real-error bound.
-The [f32 sweeps](docs/fast-f32.md) covered every in-domain unary input on Mac
-scalar and NEON, but only slices of `atan2` and `pow`. The [f64 sweeps](docs/fast-f64.md)
+The [f32 sweeps](docs/fast-f32.md) covered every in-domain unary input on Apple M2 Max
+(arm64, macOS) scalar and NEON, but only slices of `atan2` and `pow`. The [f64 sweeps](docs/fast-f64.md)
 sampled all ten domains, with a smaller AVX-512 sample under Intel SDE.
 
 The table shows inclusive fast domains and observed maximum steps from ordinary
 Cogitar. The last column instead reports the worst observed error against a
-200-bit reference on Mac. The f32 column covers Mac scalar and NEON; the f64
+200-bit reference on Apple M2 Max. The f32 column covers its scalar and NEON tiers; the f64
 column covers scalar, NEON, SSE4.2 and AVX2.
 
 | Function | f32 domain | f64 domain | f32 | f64 | f64 AVX-512 (SDE) | f64 error (ULP) |
