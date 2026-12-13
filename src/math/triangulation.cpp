@@ -144,7 +144,8 @@ f64 incircle_exact(Vec2d a, Vec2d b, Vec2d c, Vec2d d) {
 struct Node {
     f64 x, y;
     u32 index;
-    bool removed = false;
+    bool blocker = false;
+    usize slot = 0;
     Node* prev = nullptr;
     Node* next = nullptr;
 };
@@ -241,7 +242,6 @@ private:
 
     static void remove(Node* p) {
         HX_ASSERT(p->prev->next == p && p->next->prev == p);
-        p->removed = true;
         p->next->prev = p->prev;
         p->prev->next = p->next;
     }
@@ -278,82 +278,89 @@ private:
         return end;
     }
 
-    // Ring neighbours are usually spatial neighbours too. Store a hierarchy of contiguous
-    // runs, not a second sorted list: there is no quantisation and no extra ordering of ties.
+    // Only reflex and flat corners block ears. Bounds over all the original vertices
+    // would keep visiting the entire clipped part of a fan as its diagonal grows.
     struct Run {
-        f64 min_x, max_x, min_y, max_y;
-        usize first, end, skip;
+        f64 min_x = std::numeric_limits<f64>::max(), max_x = -min_x;
+        f64 min_y = min_x, max_y = -min_y;
+
+        void include(const Run& other) {
+            min_x = std::min(min_x, other.min_x);
+            max_x = std::max(max_x, other.max_x);
+            min_y = std::min(min_y, other.min_y);
+            max_y = std::max(max_y, other.max_y);
+        }
+
+        bool operator==(const Run&) const = default;
     };
+    static constexpr usize leaf_size = 8;
     std::vector<Node*> candidates_;
     std::vector<Run> runs_;
 
-    void index_run(usize first, usize end) {
-        // Halving the range costs at most one pending parent per bit of the count.
-        std::array<usize, std::numeric_limits<usize>::digits> parents;
-        usize depth = 0;
-        for (;;) {
-            while (end - first > 8) {
-                HX_ASSERT(depth < parents.size());
-                parents[depth++] = runs_.size();
-                runs_.push_back({0, 0, 0, 0, first, end, 0});
-                end = first + (end - first) / 2;
-            }
-            const Node* p = candidates_[first];
-            Run run{p->x, p->x, p->y, p->y, first, end, runs_.size() + 1};
-            for (usize i = first + 1; i < end; ++i) {
-                p = candidates_[i];
-                run.min_x = std::min(run.min_x, p->x);
-                run.max_x = std::max(run.max_x, p->x);
-                run.min_y = std::min(run.min_y, p->y);
-                run.max_y = std::max(run.max_y, p->y);
-            }
-            runs_.push_back(run);
-            while (depth != 0) {
-                const usize slot = parents[depth - 1];
-                Run& parent = runs_[slot];
-                if (end < parent.end) {
-                    first = end;
-                    end = parent.end;
-                    break;
-                }
-                const Run& left = runs_[slot + 1];
-                const Run& right = runs_[left.skip];
-                parent.min_x = std::min(left.min_x, right.min_x);
-                parent.max_x = std::max(left.max_x, right.max_x);
-                parent.min_y = std::min(left.min_y, right.min_y);
-                parent.max_y = std::max(left.max_y, right.max_y);
-                // Only leaves test blockers; an internal range would rescan both children.
-                parent.end = parent.first;
-                parent.skip = runs_.size();
-                --depth;
-            }
-            if (depth == 0) return;
+    std::span<Node* const> leaf(usize i) const {
+        const usize first = (i - runs_.size() / 2) * leaf_size;
+        return {candidates_.data() + first, std::min(leaf_size, candidates_.size() - first)};
+    }
+
+    Run bounds(usize i) const {
+        if (i < runs_.size() / 2) {
+            Run run = runs_[2 * i];
+            run.include(runs_[2 * i + 1]);
+            return run;
+        }
+        Run run;
+        for (const Node* p : leaf(i)) {
+            if (p->blocker) run.include({p->x, p->x, p->y, p->y});
+        }
+        return run;
+    }
+
+    void refresh(Node* p) {
+        const bool blocker = area(p->prev, p, p->next) >= 0;
+        if (p->blocker == blocker) return;
+        p->blocker = blocker;
+        for (usize i = runs_.size() / 2 + p->slot / leaf_size; i != 0; i /= 2) {
+            const Run run = bounds(i);
+            if (run == runs_[i]) break;
+            runs_[i] = run;
         }
     }
 
-    void clip(Node* ear) {
-        // Cuts only remove vertices, so stale bounds remain conservative. A split makes new
-        // bridge nodes but ends this walk; each child clip rebuilds for its own ring.
+    void index_ring(Node* ear) {
         runs_.clear();
         candidates_.clear();
-        if (nodes_.size() >= 64) {
-            candidates_.reserve(nodes_.size());
-            candidates_.push_back(ear);
-            for (Node* p = ear->next; p != ear; p = p->next) candidates_.push_back(p);
-            // A split leaves at least four candidates per leaf.
-            runs_.reserve(candidates_.size() / 2 + 1);
-            index_run(0, candidates_.size());
-        }
+        if (nodes_.size() < 64) return;
+        candidates_.reserve(nodes_.size());
+        Node* p = ear;
+        do {
+            p->slot = candidates_.size();
+            p->blocker = area(p->prev, p, p->next) >= 0;
+            candidates_.push_back(p);
+            p = p->next;
+        } while (p != ear);
+        const usize leaves = (candidates_.size() + leaf_size - 1) / leaf_size;
+        runs_.resize(2 * leaves);
+        for (usize i = runs_.size() - 1; i != 0; --i) runs_[i] = bounds(i);
+    }
+
+    void clip(Node* ear) {
+        index_ring(ear);
         Node* stop = ear;
         bool cured = false;
         while (ear->prev != ear->next) {
             Node* prev = ear->prev;
             Node* next = ear->next;
-            if (area(prev, ear, next) < 0 && is_ear(ear)) {
+            const bool convex = runs_.empty() ? area(prev, ear, next) < 0 : !ear->blocker;
+            if (convex && is_ear(ear)) {
                 triangles.push_back(prev->index);
                 triangles.push_back(ear->index);
                 triangles.push_back(next->index);
                 remove(ear);
+                // The removed corner was convex, so only its neighbours can change membership.
+                if (!runs_.empty() && prev->prev != next) {
+                    refresh(prev);
+                    refresh(next);
+                }
                 ear = stop = next;
                 continue;
             }
@@ -363,11 +370,13 @@ private:
                 filtered_out_ = false;
                 ear = filter(ear);
                 if (filtered_out_) {
+                    index_ring(ear);
                     stop = ear;
                     continue;
                 }
                 if (!cured) {
                     ear = cure_local_intersections(ear);
+                    index_ring(ear);
                     stop = ear;
                     cured = true;
                     continue;
@@ -391,27 +400,31 @@ private:
         const f64 min_y = std::min({a->y, ear->y, c->y}), max_y = std::max({a->y, ear->y, c->y});
         const auto blocks = [&](const Node* p) {
             return p->x >= min_x && p->x <= max_x && p->y >= min_y && p->y <= max_y &&
-                   !equals(a, p) && in_triangle(a, ear, c, p) && area(p->prev, p, p->next) >= 0;
+                   !equals(a, p) && in_triangle(a, ear, c, p);
         };
         if (runs_.empty()) {
             for (const Node* p = c->next; p != a; p = p->next) {
-                if (blocks(p)) return false;
+                if (blocks(p) && area(p->prev, p, p->next) >= 0) return false;
             }
             return true;
         }
-        for (usize i = 0; i < runs_.size();) {
+        usize i = 1;
+        for (;;) {
             const Run& run = runs_[i];
-            if (run.max_x < min_x || run.min_x > max_x || run.max_y < min_y || run.min_y > max_y) {
-                i = run.skip;
-                continue;
+            if (run.max_x >= min_x && run.min_x <= max_x && run.max_y >= min_y && run.min_y <= max_y) {
+                if (i < runs_.size() / 2) {
+                    i *= 2;
+                    continue;
+                }
+                for (const Node* p : leaf(i)) {
+                    if (p->blocker && p != c && p != a && blocks(p)) return false;
+                }
             }
-            for (usize j = run.first; j < run.end; ++j) {
-                const Node* p = candidates_[j];
-                if (!p->removed && p != ear && p != c && p != a && blocks(p)) return false;
-            }
+            // A right child finishes its parent too. Ascend to the next unvisited sibling.
+            while (i > 1 && i % 2 != 0) i /= 2;
+            if (i == 1) return true;
             ++i;
         }
-        return true;
     }
 
     Node* cure_local_intersections(Node* start) {
