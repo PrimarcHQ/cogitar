@@ -25,7 +25,13 @@ void set_fp_control(FpControl value) noexcept;
 
 namespace detail {
 
+#if defined(HX_PLATFORM_LINUX)
+[[nodiscard]] usize cache_line_bytes() noexcept;
+
+using FeatureKeyReader = unsigned long (*)(unsigned long key);
+#else
 using FeatureKeyReader = std::optional<i32> (*)(const char* key) noexcept;
+#endif
 
 [[nodiscard]] FeatureSet detect_features_with(FeatureKeyReader reader) noexcept;
 

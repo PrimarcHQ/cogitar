@@ -4,6 +4,7 @@
 
 - **Warnings:** the headers no longer trigger `-Wdouble-promotion` in consumer code,
   and the library and its tests now build with that warning on.
+- **Platforms:** Linux arm64 (aarch64) is now supported with Clang and GCC.
 - **BVH:** `Bvh::build` now produces the same node layout across standard
   libraries, including when many boxes share a centre.
 - **Symmetric eigendecomposition:** `eigen_symmetric` returns descending
