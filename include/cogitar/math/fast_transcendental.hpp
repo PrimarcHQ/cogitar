@@ -39,7 +39,7 @@ namespace hx::math::fast {
 // x; pow 0.4f <= x <= 2.5f and |y| <= 2.
 // Polynomial coefficients and scalar lookup tables are derived directly from the mathematical
 // definitions (see docs/fast-f32.md). Against ordinary Cogitar, exhaustive scalar maxima are:
-// sin 1, cos 1, tan 3, asin 3, acos 4, atan 3, exp 2, log 2, atan2 3, pow 1 ULP; exhaustive
+// sin 2, cos 2, tan 3, asin 3, acos 4, atan 3, exp 2, log 1, atan2 3, pow 1 ULP; exhaustive
 // AVX2 maxima are: sin 2, cos 2, tan 3, asin 3, acos 4, atan 3, exp 1, log 1, atan2 3, pow 3
 // ULP. The test ceiling is 4 ULP on every tier.
 // Ordinary f32 pow is correctly rounded: its budget is 0 ULP against rounded MPFR results.
