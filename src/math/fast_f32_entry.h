@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cogitar/base/compiler.h"
 #include "fast_f32_kernels.h"
 
 #include <float.h>
@@ -23,8 +24,10 @@ HX_FAST_BINARY(HX_FAST_PAIR, cogitar_fast_scalar_)
 #undef HX_FAST_PAIR
 #else
 // A mixed block uses the scalar fast entry points before any aliased input is overwritten.
+// Keeping the fallback out of line turns the main vector loop into a leaf function so
+// constants stay in vector registers without spilling across iterations.
 #define HX_FAST_VECTOR(prefix, name) \
-    void prefix##name(const float* in, float* out, size_t count) { \
+    static HX_NOINLINE void prefix##name##_tail(const float* in, float* out, size_t count) { \
         size_t i = 0; \
         for (; count - i >= HX_FAST_WIDTH; i += HX_FAST_WIDTH) { \
             const ff x = f_load(in + i); \
@@ -37,9 +40,24 @@ HX_FAST_BINARY(HX_FAST_PAIR, cogitar_fast_scalar_)
             } \
         } \
         for (; i < count; ++i) out[i] = cogitar_fast_scalar_##name(in[i]); \
+    } \
+    void prefix##name(const float* in, float* out, size_t count) { \
+        size_t i = 0; \
+        for (; count - i >= HX_FAST_WIDTH; i += HX_FAST_WIDTH) { \
+            const ff x = f_load(in + i); \
+            if (HX_EXPECT(!m_all(valid_##name(x)), 0)) { \
+                prefix##name##_tail(in + i, out + i, count - i); \
+                return; \
+            } \
+            f_store(out + i, eval_##name(x)); \
+        } \
+        if (HX_EXPECT(i < count, 0)) { \
+            prefix##name##_tail(in + i, out + i, count - i); \
+        } \
     }
 #define HX_FAST_VECTOR_PAIR(prefix, name) \
-    void prefix##name(const float* a, const float* b, float* out, size_t count) { \
+    static HX_NOINLINE void prefix##name##_tail(const float* a, const float* b, float* out, \
+                                                size_t count) { \
         size_t i = 0; \
         for (; count - i >= HX_FAST_WIDTH; i += HX_FAST_WIDTH) { \
             const ff x = f_load(a + i); \
@@ -53,6 +71,21 @@ HX_FAST_BINARY(HX_FAST_PAIR, cogitar_fast_scalar_)
             } \
         } \
         for (; i < count; ++i) out[i] = cogitar_fast_scalar_##name(a[i], b[i]); \
+    } \
+    void prefix##name(const float* a, const float* b, float* out, size_t count) { \
+        size_t i = 0; \
+        for (; count - i >= HX_FAST_WIDTH; i += HX_FAST_WIDTH) { \
+            const ff x = f_load(a + i); \
+            const ff y = f_load(b + i); \
+            if (HX_EXPECT(!m_all(valid_##name(x, y)), 0)) { \
+                prefix##name##_tail(a + i, b + i, out + i, count - i); \
+                return; \
+            } \
+            f_store(out + i, eval_##name(x, y)); \
+        } \
+        if (HX_EXPECT(i < count, 0)) { \
+            prefix##name##_tail(a + i, b + i, out + i, count - i); \
+        } \
     }
 HX_FAST_UNARY(HX_FAST_VECTOR, HX_FAST_PREFIX)
 HX_FAST_BINARY(HX_FAST_VECTOR_PAIR, HX_FAST_PREFIX)
