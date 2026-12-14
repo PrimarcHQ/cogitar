@@ -23,6 +23,8 @@ extern const float cogitar_fast_f32_exp2_f32[64];
 extern const double cogitar_fast_f32_exp2_f64[64];
 extern const double cogitar_fast_f32_log_inv[65];
 extern const double cogitar_fast_f32_log_val[65];
+extern const float cogitar_fast_f32_log_inv_f32[128];
+extern const float cogitar_fast_f32_log_val_f32[128];
 #ifdef __cplusplus
 }
 #endif
