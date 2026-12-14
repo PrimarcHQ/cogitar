@@ -483,11 +483,30 @@ HX_FORCE_INLINE auto checked_determinant(const M& m) noexcept {
 }
 
 template <class V>
+HX_FORCE_INLINE V abs_lanes(V value) noexcept {
+    return {.x = std::fabs(value.x), .y = std::fabs(value.y),
+            .z = std::fabs(value.z), .w = std::fabs(value.w)};
+}
+
+template <class V>
 HX_FORCE_INLINE bool all_zero(V value) noexcept {
     return value.x == 0 && value.y == 0 && value.z == 0 && value.w == 0;
 }
 
 #if defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
+HX_FORCE_INLINE NativeLanes abs_lanes(NativeLanes value) noexcept {
+    return _mm_andnot_ps(_mm_set1_ps(-0.0f), value);
+}
+
+HX_FORCE_INLINE NativeDoubleLanes abs_lanes(NativeDoubleLanes value) noexcept {
+#if defined(COGITAR_WIDE_INVERSE)
+    return {_mm256_andnot_pd(_mm256_set1_pd(-0.0), value.lanes)};
+#else
+    return {_mm_andnot_pd(_mm_set1_pd(-0.0), value.low),
+            _mm_andnot_pd(_mm_set1_pd(-0.0), value.high)};
+#endif
+}
+
 HX_FORCE_INLINE bool all_zero(NativeLanes value) noexcept {
     return _mm_movemask_ps(_mm_cmpeq_ps(value, _mm_setzero_ps())) == 15;
 }
@@ -500,6 +519,14 @@ HX_FORCE_INLINE bool all_zero(NativeDoubleLanes value) noexcept {
 #endif
 }
 #elif defined(HX_USE_NEON)
+HX_FORCE_INLINE NativeLanes abs_lanes(NativeLanes value) noexcept {
+    return vabsq_f32(value);
+}
+
+HX_FORCE_INLINE NativeDoubleLanes abs_lanes(NativeDoubleLanes value) noexcept {
+    return {vabsq_f64(value.low), vabsq_f64(value.high)};
+}
+
 HX_FORCE_INLINE bool all_zero(NativeLanes value) noexcept {
     return vminvq_u32(vceqzq_f32(value)) != 0;
 }
@@ -510,18 +537,21 @@ HX_FORCE_INLINE bool all_zero(NativeDoubleLanes value) noexcept {
 #endif
 
 template <class V, class M>
-HX_FORCE_INLINE M inverse_with(const M& m) noexcept {
+#if defined(__GNUC__) || defined(__clang__)
+[[gnu::noinline, gnu::cold]]
+#else
+HX_NOINLINE
+#endif
+M inverse_checked_fallback(const M& m) noexcept {
     using Vec = std::remove_cvref_t<decltype(m.columns[0])>;
     using F = decltype(Vec::x);
-    const Cofactors<V> k =
-        cofactors_of(std::bit_cast<V>(m.columns[0]), std::bit_cast<V>(m.columns[1]),
-                     std::bit_cast<V>(m.columns[2]), std::bit_cast<V>(m.columns[3]));
+    const V c0 = std::bit_cast<V>(m.columns[0]);
+    const V c1 = std::bit_cast<V>(m.columns[1]);
+    const V c2 = std::bit_cast<V>(m.columns[2]);
+    const V c3 = std::bit_cast<V>(m.columns[3]);
+    const Cofactors<V> k = cofactors_of(c0, c1, c2, c3);
     const Vec terms = std::bit_cast<Vec>(mul(k.row0, k.minors[0]));
     const F det = (terms.x + terms.y) + (terms.z + terms.w);
-    // The cofactor order rounds differently from determinant(m), so a singular matrix whose
-    // determinant cancels to zero there can leave det non-zero here. Checking determinant(m)
-    // rejects exactly the matrices it calls singular. Every input feeds it through products
-    // and sums, which keep Inf and NaN, so a finite value also proves the input finite.
     const F checked_det = [&] {
         if constexpr (std::is_same_v<F, f64>) {
             return check_from_rows(k);
@@ -534,15 +564,127 @@ HX_FORCE_INLINE M inverse_with(const M& m) noexcept {
     const F reciprocal = F{1} / det;
     const V scale = std::bit_cast<V>(Vec{.x = reciprocal, .y = reciprocal, .z = reciprocal,
                                          .w = reciprocal});
-    std::array<V, 4> columns{};
-    for (usize index = 0; index < columns.size(); ++index) {
-        columns[index] = mul(k.minors[index], scale);
-    }
+    const V col0 = mul(k.minors[0], scale);
+    const V col1 = mul(k.minors[1], scale);
+    const V col2 = mul(k.minors[2], scale);
+    const V col3 = mul(k.minors[3], scale);
     // x - x is zero only when x is finite, so one sum checks all sixteen results.
     HX_ASSERT(all_zero(
-        add(add(sub(columns[0], columns[0]), sub(columns[1], columns[1])),
-            add(sub(columns[2], columns[2]), sub(columns[3], columns[3])))));
-    return std::bit_cast<M>(columns);
+        add(add(sub(col0, col0), sub(col1, col1)), add(sub(col2, col2), sub(col3, col3)))));
+    return M{{std::bit_cast<Vec>(col0), std::bit_cast<Vec>(col1),
+              std::bit_cast<Vec>(col2), std::bit_cast<Vec>(col3)}};
+}
+
+template <class V, class M>
+HX_FORCE_INLINE M inverse_with(const M& m) noexcept {
+    using Vec = std::remove_cvref_t<decltype(m.columns[0])>;
+    using F = decltype(Vec::x);
+    const V c0 = std::bit_cast<V>(m.columns[0]);
+    const V c1 = std::bit_cast<V>(m.columns[1]);
+    const V c2 = std::bit_cast<V>(m.columns[2]);
+    const V c3 = std::bit_cast<V>(m.columns[3]);
+#if HX_ASSERT_LEVEL >= 1
+    // Compute the row one-norm product before cofactors so c0..c3 die before cofactor register pressure.
+    const Vec row_l1 = std::bit_cast<Vec>(
+        add(add(abs_lanes(c0), abs_lanes(c1)), add(abs_lanes(c2), abs_lanes(c3))));
+    const F row_prod = (row_l1.x * row_l1.y) * (row_l1.z * row_l1.w);
+#endif
+
+    V row0, row1, row2, row3;
+#if defined(COGITAR_WIDE_INVERSE)
+    if constexpr (std::is_same_v<V, NativeDoubleLanes>) {
+        const V ab{_mm256_unpacklo_pd(c0.lanes, c1.lanes)};
+        const V cd{_mm256_unpacklo_pd(c2.lanes, c3.lanes)};
+        const V ef{_mm256_unpackhi_pd(c0.lanes, c1.lanes)};
+        const V gh{_mm256_unpackhi_pd(c2.lanes, c3.lanes)};
+        row0 = low_halves(ab, cd);
+        row1 = low_halves(gh, ef);
+        row2 = high_halves(ab, cd);
+        row3 = high_halves(gh, ef);
+    } else
+#endif
+    {
+        const V ab = low_halves(c0, c1);
+        const V cd = low_halves(c2, c3);
+        row0 = even_lanes(ab, cd);
+        row1 = odd_lanes(cd, ab);
+        const V ef = high_halves(c0, c1);
+        const V gh = high_halves(c2, c3);
+        row2 = even_lanes(ef, gh);
+        row3 = odd_lanes(gh, ef);
+    }
+
+    V tmp = swap_neighbours(mul(row2, row3));
+    V minor0 = mul(row1, tmp);
+    V minor1 = mul(row0, tmp);
+    tmp = swap_halves(tmp);
+    minor0 = sub(mul(row1, tmp), minor0);
+    minor1 = swap_halves(sub(mul(row0, tmp), minor1));
+
+    tmp = swap_neighbours(mul(row1, row2));
+    minor0 = add(mul(row3, tmp), minor0);
+    V minor3 = mul(row0, tmp);
+    tmp = swap_halves(tmp);
+    minor0 = sub(minor0, mul(row3, tmp));
+    minor3 = swap_halves(sub(mul(row0, tmp), minor3));
+
+    tmp = swap_neighbours(mul(swap_halves(row1), row3));
+    row2 = swap_halves(row2);
+    minor0 = add(mul(row2, tmp), minor0);
+    V minor2 = mul(row0, tmp);
+    tmp = swap_halves(tmp);
+    minor0 = sub(minor0, mul(row2, tmp));
+    minor2 = swap_halves(sub(mul(row0, tmp), minor2));
+
+    // Start 1/det once minor0 is ready so the division overlaps with the remaining cofactors.
+    const Vec terms = std::bit_cast<Vec>(mul(row0, minor0));
+    const F det = (terms.x + terms.y) + (terms.z + terms.w);
+    const F reciprocal = F{1} / det;
+    const V scale = std::bit_cast<V>(Vec{.x = reciprocal, .y = reciprocal, .z = reciprocal,
+                                         .w = reciprocal});
+#if HX_ASSERT_LEVEL >= 1
+    constexpr F min_prod = std::is_same_v<F, f64> ? F{0x1p-900} : F{0x1p-100f};
+    constexpr F err_factor = std::is_same_v<F, f64> ? F{0x1p-44} : F{0x1p-15f};
+    const bool det_ok =
+        (row_prod >= min_prod) && std::isfinite(det) && (std::fabs(det) > row_prod * err_factor);
+#endif
+
+    tmp = swap_neighbours(mul(row0, row1));
+    minor2 = add(mul(row3, tmp), minor2);
+    minor3 = sub(mul(row2, tmp), minor3);
+    tmp = swap_halves(tmp);
+    minor2 = sub(mul(row3, tmp), minor2);
+    minor3 = sub(minor3, mul(row2, tmp));
+
+    tmp = swap_neighbours(mul(row0, row3));
+    minor1 = sub(minor1, mul(row2, tmp));
+    minor2 = add(mul(row1, tmp), minor2);
+    tmp = swap_halves(tmp);
+    minor1 = add(mul(row2, tmp), minor1);
+    minor2 = sub(minor2, mul(row1, tmp));
+
+    tmp = swap_neighbours(mul(row0, row2));
+    minor1 = add(mul(row3, tmp), minor1);
+    minor3 = sub(minor3, mul(row1, tmp));
+    tmp = swap_halves(tmp);
+    minor1 = sub(minor1, mul(row3, tmp));
+    minor3 = add(mul(row1, tmp), minor3);
+
+    const V col0 = mul(minor0, scale);
+    const V col1 = mul(minor1, scale);
+    const V col2 = mul(minor2, scale);
+    const V col3 = mul(minor3, scale);
+#if HX_ASSERT_LEVEL >= 1
+    // A finite sum of four floats proves all four summands finite; overflow or non-finite values
+    // tail-call the exact checked fallback with nothing live across it.
+    const V out_sum = add(add(col0, col1), add(col2, col3));
+    const bool out_ok = all_zero(sub(out_sum, out_sum));
+    if (HX_EXPECT(!(det_ok && out_ok), 0)) {
+        return inverse_checked_fallback<V>(m);
+    }
+#endif
+    return M{{std::bit_cast<Vec>(col0), std::bit_cast<Vec>(col1),
+              std::bit_cast<Vec>(col2), std::bit_cast<Vec>(col3)}};
 }
 
 #if defined(COGITAR_WIDE_INVERSE)
@@ -714,10 +856,6 @@ f32 determinant(const Mat4x4& m) noexcept {
     return determinant_from_minors(compute_minors(load_rows(m)));
 }
 
-COGITAR_INVERSE_TARGET Mat4x4 inverse(const Mat4x4& m) noexcept {
-    return inverse_with<NativeLanes>(m);
-}
-
 f64 determinant(const Mat4x4d& m) noexcept {
     return determinant_from_minors(compute_minors(load_rows(m)));
 }
@@ -731,6 +869,17 @@ COGITAR_INVERSE_TARGET Mat4x4d inverse(const Mat4x4d& m) noexcept {
 }
 
 namespace detail {
+
+COGITAR_INVERSE_TARGET Mat4x4 inverse_f32_unfused(const Mat4x4& m) noexcept {
+    return inverse_with<NativeLanes>(m);
+}
+
+#if defined(HX_MATRIX_INLINE_UNFUSED) && defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
+[[gnu::noinline, gnu::cold]] COGITAR_INVERSE_TARGET Mat4x4
+inverse_f32_fallback(const Mat4x4& m) noexcept {
+    return inverse_checked_fallback<NativeLanes>(m);
+}
+#endif
 
 COGITAR_INVERSE_TARGET Mat4x4 inverse_scalar(const Mat4x4& m) noexcept {
     return inverse_with<Vec4>(m);

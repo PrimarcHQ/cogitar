@@ -204,6 +204,23 @@ template <FloatVector V>
 }
 
 [[nodiscard]] constexpr Vec3 cross(Vec3 a, Vec3 b) noexcept {
+#if defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
+    if !consteval {
+        const __m128 va = _mm_setr_ps(a.x, a.y, a.z, 0.0f);
+        const __m128 vb = _mm_setr_ps(b.x, b.y, b.z, 0.0f);
+        const __m128 a_yzx = _mm_shuffle_ps(va, va, _MM_SHUFFLE(3, 0, 2, 1));
+        const __m128 b_yzx = _mm_shuffle_ps(vb, vb, _MM_SHUFFLE(3, 0, 2, 1));
+        __m128 p1 = _mm_mul_ps(va, b_yzx);
+        __m128 p2 = _mm_mul_ps(a_yzx, vb);
+#if defined(__GNUC__) || defined(__clang__)
+        // Keep both products rounded before subtraction even in contracting consumers.
+        __asm__("" : "+x"(p1), "+x"(p2));
+#endif
+        const __m128 diff = _mm_sub_ps(p1, p2);
+        const auto res = HX_BIT_CAST(Vec4, _mm_shuffle_ps(diff, diff, _MM_SHUFFLE(3, 0, 2, 1)));
+        return {.x = res.x, .y = res.y, .z = res.z};
+    }
+#endif
     return Vec3{.x = a.y * b.z - a.z * b.y, .y = a.z * b.x - a.x * b.z, .z = a.x * b.y - a.y * b.x};
 }
 
