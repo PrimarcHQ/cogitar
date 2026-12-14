@@ -8,15 +8,22 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace hx::math {
 
-Quat quat_from_axis_angle(Vec3 unit_axis, f32 angle_rad) noexcept {
-    HX_ASSERT(is_finite(unit_axis));
-    HX_ASSERT(detail::abs_f32(length(unit_axis) - 1.0f) <= unit_axis_tolerance);
-    const f32 half_angle_rad = angle_rad * 0.5f;
+namespace detail {
+
+QuatSinCosF32 quat_sincos_f32(f32 half_angle_rad) noexcept {
     const auto [s, c] = HX_SCALAR_KERNEL(sincos_f32)(half_angle_rad);
-    return Quat{.x = unit_axis.x * s, .y = unit_axis.y * s, .z = unit_axis.z * s, .w = c};
+    return {.sine = s, .cosine = c};
+}
+
+void quat_assert_unit_axis() noexcept {
+    HX_ASSERT(false);
+    std::abort();
+}
+
 }
 
 f32 length(Quat q) noexcept {
