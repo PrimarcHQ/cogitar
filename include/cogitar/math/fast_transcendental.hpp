@@ -36,11 +36,11 @@ namespace hx::math::fast {
 //
 // Approximation domains (inclusive): sin/cos/tan |x| <= 32 radians; asin/acos |x| <= 1;
 // atan finite x; atan2 both arguments finite and normal; exp |x| <= 80; log positive normal
-// x; pow 0.4f <= x <= 2.5f and |y| <= 2. Against ordinary Cogitar, the exhaustive scalar
-// and NEON unary maxima on Apple M2 Max both are: sin 2, cos 2, tan 3, asin 2, acos 1, atan 3,
-// exp 1, log 2 ULP. The test ceiling is 4 ULP on every tier.
-// Atan2 and pow both measured 3 ULP on scalar and NEON (Apple M2 Max) on fixed domain slices.
-// Their 4-ULP target leaves one step of margin; it is not a proven full-domain bound.
+// x (scalar also handles positive subnormals inline); pow 0.4f <= x <= 2.5f and |y| <= 2.
+// Polynomial coefficients come from 80-digit Chebyshev interpolation on the reduced intervals
+// (see docs/fast-f32.md). Against ordinary Cogitar, exhaustive scalar and AVX2 unary maxima
+// are: sin 2, cos 2, tan 3, asin 3, acos 4, atan 3, exp 1, log 1 ULP; atan2 and pow slices
+// both peak at 3 ULP. The test ceiling is 4 ULP on every tier.
 // Ordinary f32 pow is correctly rounded: its budget is 0 ULP against rounded MPFR results.
 //
 // These functions delegate outside the approximation domains to the ordinary functions.

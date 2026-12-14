@@ -1,3 +1,4 @@
+#include "cogitar/base/cpu.hpp"
 #include "fast_f32_cases.hpp"
 #include "hx/test/test.hpp"
 
@@ -240,4 +241,84 @@ TEST_CASE("ordinary f32 batches retain simulation results even when fast batch d
                cases::samples(1027, fn.rhs_low, fn.rhs_high, 90));
     }
     CHECK(witnessed_difference);
+}
+
+TEST_CASE("fast f32 inline scalar paths canonicalize NaNs and preserve infinities, zeros and subnormals") {
+    const cpu::ScopedFpExceptionMask exceptions;
+    constexpr u32 canonical_nan = 0x7fc00000u;
+    constexpr std::array<u32, 12> words{
+        0x7fc01234u,  // +qNaN with payload
+        0xffc05678u,  // -qNaN with payload
+        0x7fa01234u,  // +sNaN
+        0xffa05678u,  // -sNaN
+        0x7f800000u,  // +inf
+        0xff800000u,  // -inf
+        0x00000000u,  // +0
+        0x80000000u,  // -0
+        0x00000001u,  // +min subnormal
+        0x80000001u,  // -min subnormal
+        0x007fffffu,  // +max subnormal
+        0x807fffffu,  // -max subnormal
+    };
+    const auto expect_unary = [&](const char* name, auto fast_fn, auto exact_fn) {
+        CAPTURE(name);
+        for (const u32 word : words) {
+            const volatile f32 vx = std::bit_cast<f32>(word);
+            const f32 x = vx;
+            const f32 actual = fast_fn(x);
+            const f32 exact = exact_fn(x);
+            CAPTURE(word);
+            if (std::isnan(exact)) {
+                CHECK(bits(actual) == canonical_nan);
+            } else if (std::string_view(name) == "log" && word > 0u && word < 0x00800000u) {
+                // Positive subnormals use the inline scaled polynomial within 4 ULP.
+                CHECK(ulps(actual, exact) <= 4);
+            } else if (!std::isfinite(x) || !std::isfinite(exact) || x == 0.0f) {
+                CHECK(bits(actual) == bits(exact));
+            } else {
+                CHECK(ulps(actual, exact) <= 4);
+            }
+        }
+    };
+    expect_unary("sin", [](f32 x) { return math::fast::sin(x); },
+                 [](f32 x) { return math::sin(x); });
+    expect_unary("cos", [](f32 x) { return math::fast::cos(x); },
+                 [](f32 x) { return math::cos(x); });
+    expect_unary("tan", [](f32 x) { return math::fast::tan(x); },
+                 [](f32 x) { return math::tan(x); });
+    expect_unary("asin", [](f32 x) { return math::fast::asin(x); },
+                 [](f32 x) { return math::asin(x); });
+    expect_unary("acos", [](f32 x) { return math::fast::acos(x); },
+                 [](f32 x) { return math::acos(x); });
+    expect_unary("atan", [](f32 x) { return math::fast::atan(x); },
+                 [](f32 x) { return math::atan(x); });
+    expect_unary("exp", [](f32 x) { return math::fast::exp(x); },
+                 [](f32 x) { return math::exp(x); });
+    expect_unary("log", [](f32 x) { return math::fast::log(x); },
+                 [](f32 x) { return math::log(x); });
+
+    const auto expect_binary = [&](const char* name, auto fast_fn, auto exact_fn) {
+        CAPTURE(name);
+        for (const u32 lhs_word : words) {
+            for (const u32 rhs_word : {0x3f800000u, 0xbf800000u, 0x00000000u, 0x80000000u,
+                                       0x7fc01234u, 0xffc05678u, 0x7fa01234u, 0x7f800000u}) {
+                const volatile f32 va = std::bit_cast<f32>(lhs_word);
+                const volatile f32 vb = std::bit_cast<f32>(rhs_word);
+                const f32 a = va, b = vb;
+                const f32 actual = fast_fn(a, b);
+                const f32 exact = exact_fn(a, b);
+                CAPTURE(lhs_word);
+                CAPTURE(rhs_word);
+                if (std::isnan(exact)) {
+                    CHECK(bits(actual) == canonical_nan);
+                } else {
+                    CHECK(bits(actual) == bits(exact));
+                }
+            }
+        }
+    };
+    expect_binary("atan2", [](f32 y, f32 x) { return math::fast::atan2(y, x); },
+                  [](f32 y, f32 x) { return math::atan2(y, x); });
+    expect_binary("pow", [](f32 x, f32 y) { return math::fast::pow(x, y); },
+                  [](f32 x, f32 y) { return math::pow(x, y); });
 }

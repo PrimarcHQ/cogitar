@@ -62,8 +62,12 @@ struct Worst {
 };
 
 template <class Evaluate>
-Worst sweep(Domain domain, std::span<const f32> slices, const Evaluate& evaluate) {
-    const u64 slice_size = domain.size();
+Worst sweep(Domain domain, std::span<const f32> slices, u64 sample_limit, const Evaluate& evaluate) {
+    const u64 full_slice = domain.size();
+    const u64 stride = sample_limit == 0 || full_slice * slices.size() <= sample_limit
+                           ? 1
+                           : std::max<u64>(1, (full_slice * slices.size()) / sample_limit);
+    const u64 slice_size = (full_slice + stride - 1) / stride;
     const u64 blocks_per_slice = (slice_size + block_size - 1) / block_size;
     const u64 blocks = blocks_per_slice * slices.size();
     std::array<Worst, worker_count> results{};
@@ -81,11 +85,14 @@ Worst sweep(Domain domain, std::span<const f32> slices, const Evaluate& evaluate
                     rhs.fill(slices[slice]);
                     previous_slice = slice;
                 }
-                for (usize lane = 0; lane < count; ++lane) in[lane] = domain.at(offset + lane);
+                for (usize lane = 0; lane < count; ++lane) {
+                    const u64 raw = std::min<u64>((offset + lane) * stride, full_slice - 1);
+                    in[lane] = domain.at(raw);
+                }
                 // Padding sends domain endpoints through SIMD even on a partial final block.
                 std::fill(in.begin() + static_cast<std::ptrdiff_t>(count), in.end(), in[count - 1]);
                 evaluate(cases::Input(in), cases::Input(rhs), cases::Output(out),
-                         count, slice * slice_size + offset, worst);
+                         count, slice * full_slice + offset * stride, stride, full_slice, worst);
             }
             results[worker] = worst;
         });
@@ -138,7 +145,8 @@ const char* tier_label(cpu::KernelTier tier) {
 
 }
 
-int main() {
+int main(int argc, char** argv) {
+    const u64 sample_limit = argc > 1 ? std::strtoull(argv[1], nullptr, 10) : 0;
     const auto tier = math::fast::batch_kernel_tier();
     if (const char* forced = std::getenv("COGITAR_FORCE_TIER")) {
         if (cpu::parse_kernel_tier_name(forced) != tier) {
@@ -150,18 +158,23 @@ int main() {
     bool passed = true;
     for (const auto& fn : cases::unary) {
         const Domain domain = unary_domain(fn);
-        const auto worst = sweep(domain, std::array{0.0f},
-            [&](auto in, auto, auto out, usize count, u64 offset, Worst& result) {
+        const u64 stride = sample_limit == 0 || domain.size() <= sample_limit
+                               ? 1
+                               : std::max<u64>(1, domain.size() / sample_limit);
+        const u64 tested = (domain.size() + stride - 1) / stride;
+        const auto worst = sweep(domain, std::array{0.0f}, sample_limit,
+            [&](auto in, auto, auto out, usize count, u64 base, u64 step, u64 full, Worst& result) {
                 fn.fast_batch(in, out);
                 for (usize i = 0; i < count; ++i) {
                     if (tier == cpu::KernelTier::scalar) {
                         result.scalar_mismatches += bits(out[i]) != bits(fn.approximation(in[i]));
                     }
-                    result.record(distance(out[i], fn.oracle(in[i])), offset + i);
+                    const u64 idx = std::min<u64>(base + i * step, full - 1);
+                    result.record(distance(out[i], fn.oracle(in[i])), idx);
                 }
             });
         std::printf("%s %s %" PRIu64 " %" PRIu32 " %a -\n", fn.name, tier_label(tier),
-                    domain.size(), worst.ulp, static_cast<f64>(domain.at(worst.index)));
+                    tested, worst.ulp, static_cast<f64>(domain.at(worst.index)));
         if (worst.scalar_mismatches != 0) {
             std::fprintf(stderr, "%s: %" PRIu64 " scalar/span bit mismatches\n", fn.name,
                          worst.scalar_mismatches);
@@ -177,19 +190,27 @@ int main() {
                                   : Domain{normal_word_min, inf_word - 1, true};
         const std::span<const f32> slices = pow ? std::span<const f32>(powers)
                                                : std::span<const f32>(abscissas);
-        const auto worst = sweep(domain, slices,
-            [&](auto in, auto rhs, auto out, usize count, u64 offset, Worst& result) {
+        const u64 total = domain.size() * slices.size();
+        const u64 stride = sample_limit == 0 || total <= sample_limit
+                               ? 1
+                               : std::max<u64>(1, total / sample_limit);
+        const u64 tested = ((domain.size() + stride - 1) / stride) * slices.size();
+        const auto worst = sweep(domain, slices, sample_limit,
+            [&](auto in, auto rhs, auto out, usize count, u64 base, u64 step, u64 full, Worst& result) {
                 fn.fast_batch(in, rhs, out);
+                const u64 slice = base / full;
+                const u64 slice_offset = base % full;
                 for (usize i = 0; i < count; ++i) {
                     if (pow && tier == cpu::KernelTier::scalar) {
                         result.scalar_mismatches +=
                             bits(out[i]) != bits(fn.approximation(in[i], rhs[i]));
                     }
-                    result.record(distance(out[i], fn.oracle(in[i], rhs[i])), offset + i);
+                    const u64 in_slice = std::min<u64>(slice_offset + i * step, full - 1);
+                    result.record(distance(out[i], fn.oracle(in[i], rhs[i])), slice * full + in_slice);
                 }
             });
         std::printf("%s %s %" PRIu64 " %" PRIu32 " %a %a\n", fn.name, tier_label(tier),
-                    domain.size() * slices.size(), worst.ulp,
+                    tested, worst.ulp,
                     static_cast<f64>(domain.at(worst.index % domain.size())),
                     static_cast<f64>(slices[worst.index / domain.size()]));
         if (worst.scalar_mismatches != 0) {

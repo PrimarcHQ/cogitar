@@ -22,7 +22,7 @@ HX_FAST_F32_INLINE fm valid_asin(ff x) { return f_le(f_abs(x), f_splat(1.0f)); }
 HX_FAST_F32_INLINE fm valid_acos(ff x) { return valid_asin(x); }
 HX_FAST_F32_INLINE fm valid_atan(ff x) { return f_le(f_abs(x), f_splat(FLT_MAX)); }
 HX_FAST_F32_INLINE fm valid_atan2(ff y, ff x) {
-    return m_and(f_is_pos_atan2_fast(f_abs(y)), f_is_pos_atan2_fast(f_abs(x)));
+    return m_and(f_is_pos_normal(f_abs(y)), f_is_pos_normal(f_abs(x)));
 }
 HX_FAST_F32_INLINE fm valid_exp(ff x) { return f_le(f_abs(x), f_splat(80.0f)); }
 HX_FAST_F32_INLINE fm valid_log(ff x) { return f_is_pos_normal(x); }
@@ -111,7 +111,7 @@ HX_FAST_F32_INLINE ff eval_tan(ff x) {
     const ff p = f_madd(p2, z4, f_madd(p1, z2, p0));
     const ff t = f_madd(p, f_mul(r, z), r);
     const fm odd = u_eq(u_and(qi, u_splat(1)), u_splat(1));
-    const ff res = f_select(odd, f_div_approx(f_splat(-1.0f), t), t);
+    const ff res = f_select(odd, f_div(f_splat(-1.0f), t), t);
     return f_flip_sign(res, x);
 }
 
@@ -194,7 +194,7 @@ HX_FAST_F32_INLINE ff eval_atan(ff x) {
     // Fold |x| > 1 via min(|x|, 1 / max(|x|, 1)) with no blend before the polynomial.
     const ff a = f_abs(x);
     const ff d = f_max(a, f_splat(1.0f));
-    const ff r = f_min(a, f_rcp_approx(d));
+    const ff r = f_min(a, f_div(f_splat(1.0f), d));
     const ff theta = atan_unit(r);
     const fm gt = f_lt(f_splat(1.0f), a);
     return f_flip_sign(f_select(gt, f_sub(f_splat(0x1.921fb6p0f), theta), theta), x);
@@ -220,7 +220,7 @@ HX_FAST_F32_INLINE ff eval_atan2(ff y, ff x) {
     const ff b = f_abs(y);
     const ff large = f_max(a, b);
     const ff small = f_min(a, b);
-    const ff r = f_div_approx(small, large);
+    const ff r = f_div(small, large);
 #if defined(__cplusplus) || HX_FAST_WIDTH == 1
     const ff theta = atan_unit_scalar_nomul(r);
 #else

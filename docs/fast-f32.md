@@ -195,3 +195,47 @@ respectively. The atan2 and pow slices both peaked at 3 steps. The new
 first maxima for atan and atan2 were `0x1.000ccep+0` and
 `(0x1.000ccep-126, 0x1p-126)`. No inline/scalar-span mismatches were
 reported.
+
+## Minimax polynomials and leaf SIMD loops (2026-12-14)
+
+All fast f32 approximations now use minimax polynomials derived independently
+by interpolating each residual function at Chebyshev nodes
+`centre + radius * cos(π(k + 1/2)/n)` (`k = 0..n-1`) in 80-decimal-digit
+arithmetic with Newton divided differences, then rounding the monomial
+coefficients to binary32 and evaluating via Estrin's scheme:
+
+| Residual function | Interval | Nodes |
+|---|---|---:|
+| `(sin(√z) - √z) / z^(3/2)` (shared by `sin` and half-integer reduced `cos`) | `0 <= z <= (π/2)²` | 5 |
+| `(tan(√z) - √z) / z^(3/2)` | `0 <= z <= (π/4)²` | 6 |
+| `(asin(√z) - √z) / z^(3/2)` | `0 <= z <= 1/4` | 5 |
+| `acos(a) / √(1 - a)` (exact `c0 = π/2`) | `0 <= a <= 1` | 9 |
+| `(atan(√z) - √z) / z^(3/2)` (scalar 3-interval fold) | `0 <= z <= tan²(π/8)` | 5 |
+| `(atan(√z) - √z) / z^(3/2)` (SIMD `atan`, all `atan2`) | `0 <= z <= 1` | 8 |
+| `(exp(r) - 1 - r) / r²` | `|r| <= ln(2)/2` | 5 |
+| `(log(1 + u) - u) / u²` (division-free, exact `u = fraction - 1`) | `√2/2 - 1 <= u <= √2 - 1` | 9 |
+
+On the call-free inline scalar paths (`asin`, `acos`, `atan`, `log`), GCC uses
+`__builtin_assoc_barrier`, Clang uses `__builtin_canonicalizef` (since Clang
+does not expose `__builtin_assoc_barrier`), and native MSVC uses the unfused
+out-of-line scalar kernel. All SIMD divisions use IEEE correctly rounded
+`div_ps`. Pass an optional sample cap to `cogitar_sweep_fast_f32` (for example
+`cogitar_sweep_fast_f32 16777216`) for strided runs under emulation; omitting
+it runs the full exhaustive sweep.
+
+Exhaustive x86-64 Linux Release sweeps (all 2.13B–4.28B unary inputs, 68.18B
+`atan2` pairs, 733.6M `pow` pairs) and a 2²⁴-sample-per-function AVX-512 sweep
+under Intel SDE `-spr` exited 0 with zero scalar/span bit mismatches:
+
+| Function | Scalar max (exhaustive) | AVX2 max (exhaustive) | AVX-512 max (2²⁴ under SDE) |
+|---|---:|---:|---:|
+| sin | 2 | 2 | 2 |
+| cos | 2 | 2 | 2 |
+| tan | 3 | 3 | 3 |
+| asin | 3 | 3 | 2 |
+| acos | 4 | 4 | 4 |
+| atan | 3 | 3 | 2 |
+| exp | 1 | 1 | 1 |
+| log | 1 | 1 | 1 |
+| atan2 | 3 | 3 | 2 |
+| pow | 3 | 3 | 3 |

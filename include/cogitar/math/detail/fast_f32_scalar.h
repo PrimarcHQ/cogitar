@@ -8,10 +8,6 @@
 #if (defined(__SSE2__) || defined(_M_X64)) && !defined(HX_SIMD_FORCE_SCALAR)
 #include <xmmintrin.h>
 #define HX_FAST_F32_SCALAR_SSE2
-#if defined(__SSE4_1__)
-#include <smmintrin.h>
-#define HX_FAST_F32_SCALAR_SSE41
-#endif
 #endif
 
 #ifdef __cplusplus
@@ -66,8 +62,6 @@ HX_FAST_F32_INLINE ff f_mul_vec(ff a, ff b) {
 }
 HX_FAST_F32_INLINE ff f_sqr_vec(ff a) { return a * a; }
 HX_FAST_F32_INLINE ff f_div(ff a, ff b) { return a / b; }
-HX_FAST_F32_INLINE ff f_div_approx(ff a, ff b) { return a / b; }
-HX_FAST_F32_INLINE ff f_rcp_approx(ff b) { return 1.0f / b; }
 HX_FAST_F32_INLINE ff f_madd(ff a, ff b, ff c) { return f_add(f_mul(a, b), c); }
 HX_FAST_F32_INLINE ff f_madd_vec(ff a, ff b, ff c) { return f_add(f_mul_vec(a, b), c); }
 HX_FAST_F32_INLINE ff f_sqrt(ff x) {
@@ -119,14 +113,12 @@ HX_FAST_F32_INLINE ff f_select_sign(ff sign_src, ff if_neg, ff if_pos) {
 }
 
 HX_FAST_F32_INLINE fm f_is_pos_normal(ff x) { return f_bits(x) - 0x00800000u < 0x7f000000u; }
-HX_FAST_F32_INLINE fm f_is_pos_atan2_fast(ff x) { return f_is_pos_normal(x); }
 
 #undef HX_FAST_F32_INLINE
 #undef HX_FAST_F32_HAS_MUL_BARRIER
 #undef HX_FAST_F32_HAS_CANONICALIZE
 #undef HX_FAST_F32_HAS_ELEM_SQRT
 #undef HX_FAST_F32_SCALAR_SSE2
-#undef HX_FAST_F32_SCALAR_SSE41
 #ifdef __cplusplus
 }
 #endif
