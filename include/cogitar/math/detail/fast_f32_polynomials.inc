@@ -316,30 +316,8 @@ HX_FAST_F32_INLINE double eval_log_scalar_f64(float x) {
     return p0 + d_mul(p1, r2);
 }
 
-HX_FAST_F32_INLINE ff eval_log_with_bias(fu bits, fu exp_bias) {
-    // Shift [0.708984375, 1.41796875) into exponent 127 so |log(m)| <= 0.35 avoids cancellation
-    // against e * ln(2), bin 74 sits at exact 1.0f, and bin centres reconstruct without a table.
-    const fu bits_adj = u_add(bits, u_splat(0x004a8000u));
-    const fu scale = u_sub(u_shr23(bits_adj), u_add(u_splat(127u), exp_bias));
-    const fu idx = u_and(bits_adj >> 16, u_splat(127u));
-    const fu scale_bits = u_sub(u_and(bits_adj, u_splat(0xff800000u)), u_splat(0x3f800000u));
-    const ff m = f_from_bits(u_sub(bits, scale_bits));
-    const ff c = f_from_bits(u_add(u_and(bits_adj, u_splat(0x007f0000u)), u_splat(0x3f360000u)));
-    const ff d = f_sub(m, c);
-    const ff r = f_mul_vec(d, cogitar_fast_f32_log_inv_f32[idx]);
-    const ff r2 = f_sqr_vec(r);
-    const ff e = f_from_integer(scale);
-    const ff log_base = f_madd_vec(e, f_splat(0x1.62e400p-1f), cogitar_fast_f32_log_val_f32[idx]);
-    const ff corr = f_madd_vec(e, f_splat(0x1.7f7d1cp-20f), r);
-    const ff p0 = f_add(log_base, corr);
-    const ff q2 = f_mul_vec(f_splat(-0.5f), r2);
-    // The inner product feeds only a multiply, so it cannot contract into an FMA.
-    const ff q3 = f_mul_vec(f_splat(0x1.555556p-2f) * r, r2);
-    return f_add(p0, f_add(q2, q3));
-}
-
 HX_FAST_F32_INLINE ff eval_log(ff x) {
-    return eval_log_with_bias(f_bits(x), u_splat(0u));
+    return (float)eval_log_scalar_f64(x);
 }
 
 HX_FAST_F32_INLINE ff eval_pow(ff x, ff y) {

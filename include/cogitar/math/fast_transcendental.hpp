@@ -65,6 +65,7 @@ HX_FAST_F32_COLD inline f32 cos(f32 x) noexcept { return math::cos(x); }
 HX_FAST_F32_COLD inline f32 tan(f32 x) noexcept { return math::tan(x); }
 HX_FAST_F32_COLD inline f32 atan2(f32 y, f32 x) noexcept { return math::atan2(y, x); }
 HX_FAST_F32_COLD inline f32 exp(f32 x) noexcept { return math::exp(x); }
+HX_FAST_F32_COLD inline f32 log(f32 x) noexcept { return math::log(x); }
 HX_FAST_F32_COLD inline f32 pow(f32 x, f32 y) noexcept { return math::pow(x, y); }
 #undef HX_FAST_F32_COLD
 }
@@ -114,16 +115,8 @@ HX_FAST_F32_COLD inline f32 pow(f32 x, f32 y) noexcept { return math::pow(x, y);
 }
 
 [[nodiscard]] HX_FORCE_INLINE f32 log(f32 x) noexcept {
-    // Handle positive subnormals and special values inline so loops can auto-vectorize.
-    const u32 bits = f32_detail::f_bits(x);
-    const bool is_sub = (bits - 1u) < 0x007fffffu;
-    const u32 bits_norm = is_sub ? f32_detail::f_bits(x * 0x1p24f) : bits;
-    const u32 exp_bias = is_sub ? 24u : 0u;
-    const f32 poly = f32_detail::eval_log_with_bias(bits_norm, exp_bias);
-    const f32 non_pos = (bits & 0x7fffffffu) == 0u ? f32_detail::f_from_bits(0xff800000u)
-                                                   : f32_detail::f_from_bits(0x7fc00000u);
-    const f32 special = bits == 0x7f800000u ? x : non_pos;
-    return (bits - 1u) < 0x7f7fffffu ? poly : special;
+    if (HX_EXPECT(f32_detail::valid_log(x), 1)) return f32_detail::eval_log(x);
+    return f32_cold::log(x);
 }
 
 [[nodiscard]] HX_FORCE_INLINE f32 pow(f32 x, f32 y) noexcept {
