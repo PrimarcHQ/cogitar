@@ -51,44 +51,83 @@ namespace hx::math::fast {
 // pow keeps ordinary NaN, infinity and signed-zero rules, including pow(x, ±0) = 1.
 #ifdef HX_FAST_F32_USE_INLINE
 #undef HX_FAST_F32_USE_INLINE
+namespace f32_cold {
+#if defined(__clang__) && defined(HX_CPU_X86) && !defined(_WIN32)
+#define HX_FAST_F32_COLD [[gnu::noinline, gnu::cold, clang::preserve_all]]
+#elif defined(__GNUC__) || defined(__clang__)
+#define HX_FAST_F32_COLD [[gnu::noinline, gnu::cold]]
+#else
+#define HX_FAST_F32_COLD
+#endif
+HX_FAST_F32_COLD inline f32 sin(f32 x) noexcept { return math::sin(x); }
+HX_FAST_F32_COLD inline f32 cos(f32 x) noexcept { return math::cos(x); }
+HX_FAST_F32_COLD inline f32 tan(f32 x) noexcept { return math::tan(x); }
+HX_FAST_F32_COLD inline f32 atan2(f32 y, f32 x) noexcept { return math::atan2(y, x); }
+HX_FAST_F32_COLD inline f32 exp(f32 x) noexcept { return math::exp(x); }
+HX_FAST_F32_COLD inline f32 pow(f32 x, f32 y) noexcept { return math::pow(x, y); }
+#undef HX_FAST_F32_COLD
+}
+
 [[nodiscard]] HX_FORCE_INLINE f32 sin(f32 x) noexcept {
-    return f32_detail::valid_sin(x) ? f32_detail::eval_sin(x) : math::sin(x);
+    if (HX_EXPECT(f32_detail::valid_sin(x), 1)) return f32_detail::eval_sin(x);
+    return f32_cold::sin(x);
 }
 
 [[nodiscard]] HX_FORCE_INLINE f32 cos(f32 x) noexcept {
-    return f32_detail::valid_cos(x) ? f32_detail::eval_cos(x) : math::cos(x);
+    if (HX_EXPECT(f32_detail::valid_cos(x), 1)) return f32_detail::eval_cos(x);
+    return f32_cold::cos(x);
 }
 
 [[nodiscard]] HX_FORCE_INLINE f32 tan(f32 x) noexcept {
-    return f32_detail::valid_tan(x) ? f32_detail::eval_tan(x) : math::tan(x);
+    if (HX_EXPECT(f32_detail::valid_tan(x), 1)) return f32_detail::eval_tan(x);
+    return f32_cold::tan(x);
 }
 
 [[nodiscard]] HX_FORCE_INLINE f32 asin(f32 x) noexcept {
-    return f32_detail::valid_asin(x) ? f32_detail::eval_asin(x) : math::asin(x);
+    // Outside [-1, 1] and for NaN, ordinary asin always returns canonical quiet NaN.
+    const f32 result = f32_detail::eval_asin(x);
+    return f32_detail::f_select(f32_detail::valid_asin(x), result,
+                                f32_detail::f_from_bits(0x7fc00000u));
 }
 
 [[nodiscard]] HX_FORCE_INLINE f32 acos(f32 x) noexcept {
-    return f32_detail::valid_acos(x) ? f32_detail::eval_acos(x) : math::acos(x);
+    const f32 result = f32_detail::eval_acos(x);
+    return f32_detail::f_select(f32_detail::valid_acos(x), result,
+                                f32_detail::f_from_bits(0x7fc00000u));
 }
 
 [[nodiscard]] HX_FORCE_INLINE f32 atan(f32 x) noexcept {
-    return f32_detail::valid_atan(x) ? f32_detail::eval_atan(x) : math::atan(x);
+    // eval_atan already maps +/-inf to +/-pi/2; only NaN needs canonicalization.
+    const f32 result = f32_detail::eval_atan(x);
+    return f32_detail::f_select(x == x, result, f32_detail::f_from_bits(0x7fc00000u));
 }
 
 [[nodiscard]] HX_FORCE_INLINE f32 atan2(f32 y, f32 x) noexcept {
-    return f32_detail::valid_atan2(y, x) ? f32_detail::eval_atan2(y, x) : math::atan2(y, x);
+    if (HX_EXPECT(f32_detail::valid_atan2(y, x), 1)) return f32_detail::eval_atan2(y, x);
+    return f32_cold::atan2(y, x);
 }
 
 [[nodiscard]] HX_FORCE_INLINE f32 exp(f32 x) noexcept {
-    return f32_detail::valid_exp(x) ? f32_detail::eval_exp(x) : math::exp(x);
+    if (HX_EXPECT(f32_detail::valid_exp(x), 1)) return f32_detail::eval_exp(x);
+    return f32_cold::exp(x);
 }
 
 [[nodiscard]] HX_FORCE_INLINE f32 log(f32 x) noexcept {
-    return f32_detail::valid_log(x) ? f32_detail::eval_log(x) : math::log(x);
+    // Handle positive subnormals and special values inline so loops can auto-vectorize.
+    const u32 bits = f32_detail::f_bits(x);
+    const bool is_sub = (bits - 1u) < 0x007fffffu;
+    const f32 x_norm = is_sub ? (x * 0x1p24f) : x;
+    const u32 exp_bias = is_sub ? 24u : 0u;
+    const f32 poly = f32_detail::eval_log_with_bias(x_norm, exp_bias);
+    const f32 non_pos = (bits & 0x7fffffffu) == 0u ? f32_detail::f_from_bits(0xff800000u)
+                                                   : f32_detail::f_from_bits(0x7fc00000u);
+    const f32 special = bits == 0x7f800000u ? x : non_pos;
+    return (bits - 1u) < 0x7f7fffffu ? poly : special;
 }
 
 [[nodiscard]] HX_FORCE_INLINE f32 pow(f32 x, f32 y) noexcept {
-    return f32_detail::valid_pow(x, y) ? f32_detail::eval_pow(x, y) : math::pow(x, y);
+    if (HX_EXPECT(f32_detail::valid_pow(x, y), 1)) return f32_detail::eval_pow(x, y);
+    return f32_cold::pow(x, y);
 }
 #else
 namespace f32_fallback {
