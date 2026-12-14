@@ -317,25 +317,22 @@ HX_FAST_F32_INLINE double eval_log_scalar_f64(float x) {
 }
 
 HX_FAST_F32_INLINE ff eval_log_with_bias(fu bits, fu exp_bias) {
-    // Symmetric [2/3] minimax rational on [sqrt(2)/2, sqrt(2)] in residual form u - u^2 * R(m) / Q(m)
-    // keeps u exact near 1, shares C across R and Q, and avoids table loads so scalar loops vectorize.
+    // Factored symmetric [2/3] minimax rational on [sqrt(2)/2, sqrt(2)] in residual form
+    // u - u^2 * (m + a1) * (m + a2) / ((m + 1) * (m + q1) * (m + q2)): all roots are negative,
+    // no product feeds an addition so FMA contraction cannot occur, and no table loads are needed.
     const fu bits_adj = u_add(bits, u_splat(0x00800000u - 0x003504f4u));
     const fu scale = u_sub(u_shr23(bits_adj), u_add(u_splat(127u), exp_bias));
-    const ff m = f_from_bits(u_sub(u_add(bits, u_splat(0x3f800000u)),
-                                   u_and(bits_adj, u_splat(0xff800000u))));
+    const ff m = f_from_bits(u_add(u_and(bits_adj, u_splat(0x007fffffu)), u_splat(0x3f3504f4u)));
     const ff e = f_from_integer(scale);
     const ff u = f_sub(m, f_splat(1.0f));
     const ff u2 = f_sqr_vec(u);
-    const ff m2 = f_sqr_vec(m);
-    const ff c = f_splat(0x1.c382c0p-4f);
-    const ff r_poly = f_add(f_madd_vec(f_splat(0x1.68d2e8p-1f), m, f_splat(0x1.2e5a30p-2f)),
-                            f_mul_vec(c, m2));
-    // u2 * r_poly feeds only division, and c * m feeds only a multiply, so neither can contract.
-    const ff num = u2 * r_poly;
-    const ff q_lo = f_add(c, m);
-    const ff q_hi = f_add(m2, f_mul_vec(c * m, m2));
-    const ff tail = f_div(num, f_add(q_lo, q_hi));
-    const ff base = f_madd_vec(e, f_splat(0x1.62e430p-1f), u);
+    const ff num = u2 * (f_add(m, f_splat(0x1.cd92eep-2f)) * f_add(m, f_splat(0x1.7c50bap+2f)));
+    const ff den = (f_add(m, f_splat(1.0f)) * f_add(m, f_splat(0x1.01be14p-3f)))
+                 * f_add(m, f_splat(0x1.fc89e2p+2f));
+    const ff tail = f_div(num, den);
+    // Both ln2 parts have <= 16 significant bits so e * ln2_{hi,lo} is exact for |e| <= 150.
+    const ff base = f_madd_vec(e, f_splat(0x1.62e400p-1f),
+                               f_madd_vec(e, f_splat(0x1.7f7ep-20f), u));
     return f_sub(base, tail);
 }
 
