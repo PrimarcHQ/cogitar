@@ -32,14 +32,17 @@ typedef __mmask16 fm;
 static inline fu f_bits(ff x) { return _mm_castps_si128(x); }
 static inline ff f_from_bits(fu x) { return _mm_castsi128_ps(x); }
 static inline fm f_le(ff a, ff b) { return _mm_cmple_ps(a, b); }
+static inline fm f_lt(ff a, ff b) { return _mm_cmplt_ps(a, b); }
 #elif HX_TARGET_LEVEL == 3
 static inline fu f_bits(ff x) { return _mm256_castps_si256(x); }
 static inline ff f_from_bits(fu x) { return _mm256_castsi256_ps(x); }
 static inline fm f_le(ff a, ff b) { return _mm256_cmp_ps(a, b, _CMP_LE_OQ); }
+static inline fm f_lt(ff a, ff b) { return _mm256_cmp_ps(a, b, _CMP_LT_OQ); }
 #else
 static inline fu f_bits(ff x) { return _mm512_castps_si512(x); }
 static inline ff f_from_bits(fu x) { return _mm512_castsi512_ps(x); }
 static inline fm f_le(ff a, ff b) { return _mm512_cmp_ps_mask(a, b, _CMP_LE_OQ); }
+static inline fm f_lt(ff a, ff b) { return _mm512_cmp_ps_mask(a, b, _CMP_LT_OQ); }
 #endif
 
 #if HX_TARGET_LEVEL == 4
@@ -80,6 +83,19 @@ static inline ff f_add(ff a, ff b) { return HX_X86(add_ps)(a, b); }
 static inline ff f_sub(ff a, ff b) { return HX_X86(sub_ps)(a, b); }
 static inline ff f_mul(ff a, ff b) { return HX_X86(mul_ps)(a, b); }
 static inline ff f_div(ff a, ff b) { return HX_X86(div_ps)(a, b); }
+static inline ff f_div_approx(ff a, ff b) {
+#if HX_TARGET_LEVEL == 3
+    const ff r = _mm256_rcp_ps(b);
+    const ff r1 = _mm256_fmadd_ps(r, _mm256_fnmadd_ps(b, r, _mm256_set1_ps(1.0f)), r);
+    return _mm256_mul_ps(a, r1);
+#elif HX_TARGET_LEVEL == 4
+    const ff r = _mm512_rcp14_ps(b);
+    const ff r1 = _mm512_fmadd_ps(r, _mm512_fnmadd_ps(b, r, _mm512_set1_ps(1.0f)), r);
+    return _mm512_mul_ps(a, r1);
+#else
+    return f_div(a, b);
+#endif
+}
 static inline ff f_madd(ff a, ff b, ff c) {
 #if HX_TARGET_LEVEL == 2
     return f_add(f_mul(a, b), c);
@@ -92,6 +108,15 @@ static inline fu u_add(fu a, fu b) { return HX_X86(add_epi32)(a, b); }
 static inline fu u_sub(fu a, fu b) { return HX_X86(sub_epi32)(a, b); }
 static inline fu u_shl23(fu x) { return HX_X86(slli_epi32)(x, 23); }
 static inline fu u_shr23(fu x) { return HX_X86(srli_epi32)(x, 23); }
+static inline fu u_shl31(fu x) { return HX_X86(slli_epi32)(x, 31); }
+static inline fm f_is_pos_normal(ff x) {
+#if HX_TARGET_LEVEL == 4
+    return _mm512_cmplt_epu32_mask(u_sub(f_bits(x), u_splat(0x00800000u)), u_splat(0x7f000000u));
+#else
+    return f_from_bits(
+        HX_X86(cmpgt_epi32)(u_splat(0xff000000u), u_sub(f_bits(x), u_splat(0x80800000u))));
+#endif
+}
 static inline fu u_from_integral(ff x) { return HX_X86(cvttps_epi32)(x); }
 static inline ff f_from_integer(fu x) { return HX_X86(cvtepi32_ps)(x); }
 

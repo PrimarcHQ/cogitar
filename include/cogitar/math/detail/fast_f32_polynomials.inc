@@ -22,16 +22,10 @@ HX_FAST_F32_INLINE fm valid_asin(ff x) { return f_le(f_abs(x), f_splat(1.0f)); }
 HX_FAST_F32_INLINE fm valid_acos(ff x) { return valid_asin(x); }
 HX_FAST_F32_INLINE fm valid_atan(ff x) { return f_le(f_abs(x), f_splat(FLT_MAX)); }
 HX_FAST_F32_INLINE fm valid_atan2(ff y, ff x) {
-#if defined(__cplusplus) || HX_FAST_WIDTH == 1
-    // The magnitude words of all normals form one contiguous unsigned interval.
-    return f_bits(f_abs(x)) - 0x00800000u < 0x7f000000u &&
-           f_bits(f_abs(y)) - 0x00800000u < 0x7f000000u;
-#else
-    return m_and(f_between(f_abs(y), FLT_MIN, FLT_MAX), f_between(f_abs(x), FLT_MIN, FLT_MAX));
-#endif
+    return m_and(f_is_pos_normal(f_abs(y)), f_is_pos_normal(f_abs(x)));
 }
 HX_FAST_F32_INLINE fm valid_exp(ff x) { return f_le(f_abs(x), f_splat(80.0f)); }
-HX_FAST_F32_INLINE fm valid_log(ff x) { return f_between(x, FLT_MIN, FLT_MAX); }
+HX_FAST_F32_INLINE fm valid_log(ff x) { return f_is_pos_normal(x); }
 HX_FAST_F32_INLINE fm valid_pow(ff x, ff y) {
     return m_and(f_between(x, 0.4f, 2.5f), f_le(f_abs(y), f_splat(2.0f)));
 }
@@ -63,90 +57,71 @@ HX_FAST_F32_INLINE fu quotient_low_bits(FastQuotient q) {
 #endif
 }
 
-typedef struct {
-    ff sine;
-    ff cosine;
-    fm odd;
-    fm flip;
-} FastQuadrant;
-
-HX_FAST_F32_INLINE FastQuadrant quadrant(ff x) {
-    const FastQuotient quotient = fast_quotient(f_mul(x, f_splat(0x1.45f306p-1f)));
-    const ff q = quotient.value;
-    const fu qi = quotient_low_bits(quotient);
-    // The high and middle products are exact for this domain even without FMA. The third
-    // term keeps the residual accurate in ulps close to a zero or pole.
-    ff r = f_madd(q, f_splat(-0x1.921f00p0f), x);
-    r = f_madd(q, f_splat(-0x1.6a8800p-17f), r);
-    r = f_madd(q, f_splat(-0x1.0b4612p-34f), r);
+HX_FAST_F32_INLINE ff sin_poly(ff r) {
     const ff z = f_mul(r, r);
-
-    ff s = f_splat(1.0f / 362880.0f);
-    s = f_madd(s, z, f_splat(-1.0f / 5040.0f));
-    s = f_madd(s, z, f_splat(1.0f / 120.0f));
-    s = f_madd(s, z, f_splat(-1.0f / 6.0f));
-    s = f_madd(s, f_mul(z, r), r);
-
-    ff c = f_splat(-1.0f / 3628800.0f);
-    c = f_madd(c, z, f_splat(1.0f / 40320.0f));
-    c = f_madd(c, z, f_splat(-1.0f / 720.0f));
-    c = f_madd(c, z, f_splat(1.0f / 24.0f));
-    c = f_madd(c, z, f_splat(-0.5f));
-    c = f_madd(c, z, f_splat(1.0f));
-    const fm odd = u_eq(u_and(qi, u_splat(1)), u_splat(1));
-    const fm flip = u_eq(u_and(qi, u_splat(2)), u_splat(2));
-    const FastQuadrant reduced = {s, c, odd, flip};
-    return reduced;
+    const ff z2 = f_mul(z, z);
+    const ff p0 = f_madd(f_splat(0x1.111110p-7f), z, f_splat(-0x1.555556p-3f));
+    const ff p1 = f_madd(f_splat(0x1.719692p-19f), z, f_splat(-0x1.a01906p-13f));
+    const ff hi = f_madd(f_splat(-0x1.9db1ccp-26f), z2, p1);
+    const ff p = f_madd(hi, z2, p0);
+    return f_madd(p, f_mul(r, z), r);
 }
 
 HX_FAST_F32_INLINE ff eval_sin(ff x) {
-    // Reducing modulo pi needs only one polynomial and keeps the vector constants live.
+    // Reducing modulo pi needs one minimax polynomial and flips sign via the quotient's low bit.
     const ff a = f_abs(x);
     const FastQuotient quotient = fast_quotient(f_mul(a, f_splat(0x1.45f306p-2f)));
     const ff q = quotient.value;
     ff r = f_madd(q, f_splat(-0x1.921f00p1f), a);
     r = f_madd(q, f_splat(-0x1.6a8800p-16f), r);
     r = f_madd(q, f_splat(-0x1.0b4612p-33f), r);
-    const ff z = f_mul(r, r);
-    ff p = f_splat(1.0f / 6227020800.0f);
-    p = f_madd(p, z, f_splat(-1.0f / 39916800.0f));
-    p = f_madd(p, z, f_splat(1.0f / 362880.0f));
-    p = f_madd(p, z, f_splat(-1.0f / 5040.0f));
-    p = f_madd(p, z, f_splat(1.0f / 120.0f));
-    p = f_madd(p, z, f_splat(-1.0f / 6.0f));
-    const ff value = f_madd(p, f_mul(r, z), r);
-#if defined(__cplusplus) || HX_FAST_WIDTH == 1
-    return f_flip_sign(f_from_bits(f_bits(value) ^ (quotient_low_bits(quotient) << 31)), x);
-#else
-    const fm flip = u_eq(u_and(quotient_low_bits(quotient), u_splat(1)), u_splat(1));
-    return f_flip_sign(f_select(flip, f_neg(value), value), x);
-#endif
+    const ff value = sin_poly(r);
+    const fu sign_flip = u_shl31(quotient_low_bits(quotient));
+    return f_flip_sign(f_from_bits(u_xor(f_bits(value), sign_flip)), x);
 }
 
 HX_FAST_F32_INLINE ff eval_cos(ff x) {
-    const FastQuadrant q = quadrant(f_abs(x));
-    const ff value = f_select(q.odd, f_neg(q.sine), q.cosine);
-    return f_select(q.flip, f_neg(value), value);
+    // Half-integer reduction modulo pi maps cos(|x|) to (-1)^(k+1) * sin(|x| - (k + 0.5) * pi),
+    // keeping both split products exact and avoiding a second polynomial.
+    const ff a = f_abs(x);
+    const FastQuotient quotient = fast_quotient(f_madd(a, f_splat(0x1.45f306p-2f), f_splat(-0.5f)));
+    const ff q = f_add(quotient.value, f_splat(0.5f));
+    ff r = f_madd(q, f_splat(-0x1.921f00p1f), a);
+    r = f_madd(q, f_splat(-0x1.6a8800p-16f), r);
+    r = f_madd(q, f_splat(-0x1.0b4612p-33f), r);
+    const ff value = sin_poly(r);
+    const fu sign_flip = u_xor(u_shl31(quotient_low_bits(quotient)), u_splat(0x80000000u));
+    return f_from_bits(u_xor(f_bits(value), sign_flip));
 }
 
 HX_FAST_F32_INLINE ff eval_tan(ff x) {
-    const FastQuadrant q = quadrant(f_abs(x));
-    const ff num = f_select(q.odd, f_neg(q.cosine), q.sine);
-    const ff den = f_select(q.odd, q.sine, q.cosine);
-    return f_flip_sign(f_div(num, den), x);
+    const ff a = f_abs(x);
+    const FastQuotient quotient = fast_quotient(f_mul(a, f_splat(0x1.45f306p-1f)));
+    const ff q = quotient.value;
+    const fu qi = quotient_low_bits(quotient);
+    ff r = f_madd(q, f_splat(-0x1.921f00p0f), a);
+    r = f_madd(q, f_splat(-0x1.6a8800p-17f), r);
+    r = f_madd(q, f_splat(-0x1.0b4612p-34f), r);
+    const ff z = f_mul(r, r);
+    const ff z2 = f_mul(z, z);
+    const ff z4 = f_mul(z2, z2);
+    const ff p0 = f_madd(f_splat(0x1.11168ep-3f), z, f_splat(0x1.555550p-2f));
+    const ff p1 = f_madd(f_splat(0x1.7b8872p-6f), z, f_splat(0x1.b883e4p-5f));
+    const ff p2 = f_madd(f_splat(0x1.0e7d68p-7f), z, f_splat(0x1.4db45ep-8f));
+    const ff p = f_madd(p2, z4, f_madd(p1, z2, p0));
+    const ff t = f_madd(p, f_mul(r, z), r);
+    const fm odd = u_eq(u_and(qi, u_splat(1)), u_splat(1));
+    const ff res = f_select(odd, f_div_approx(f_splat(-1.0f), t), t);
+    return f_flip_sign(res, x);
 }
 
 HX_FAST_F32_INLINE ff asin_reduced(ff x) {
     const ff z = f_mul(x, x);
-    ff p = f_splat(0.009761609529194078f);
-    p = f_madd(p, z, f_splat(0.011551800896139705f));
-    p = f_madd(p, z, f_splat(0.01396484375f));
-    p = f_madd(p, z, f_splat(0.017352764423076924f));
-    p = f_madd(p, z, f_splat(0.022372159090909092f));
-    p = f_madd(p, z, f_splat(0.030381944444444444f));
-    p = f_madd(p, z, f_splat(0.044642857142857144f));
-    p = f_madd(p, z, f_splat(0.075f));
-    p = f_madd(p, z, f_splat(1.0f / 6.0f));
+    const ff z2 = f_mul(z, z);
+    const ff p0 = f_madd(f_splat(0x1.332732p-4f), z, f_splat(0x1.55555ep-3f));
+    const ff p1 = f_madd(f_splat(0x1.b311d2p-6f), z, f_splat(0x1.70a6bcp-5f));
+    const ff hi = f_madd(f_splat(0x1.37fe16p-5f), z2, p1);
+    const ff p = f_madd(hi, z2, p0);
     return f_madd(p, f_mul(x, z), x);
 }
 
@@ -170,11 +145,40 @@ HX_FAST_F32_INLINE ff eval_acos(ff x) {
     return f_select(small, f_sub(f_splat(0x1.921fb6p0f), f_flip_sign(s, x)), large);
 }
 
-HX_FAST_F32_INLINE ff atan_unit(ff x) {
+HX_FAST_F32_INLINE ff atan_poly(ff r) {
+    // Minimax odd residual on [-tan(pi/8), tan(pi/8)], evaluated via Estrin.
+    const ff z = f_mul(r, r);
+    const ff z2 = f_mul(z, z);
+    const ff p0 = f_madd(f_splat(0x1.999730p-3f), z, f_splat(-0x1.555554p-2f));
+    const ff p1 = f_madd(f_splat(0x1.b81030p-4f), z, f_splat(-0x1.242036p-3f));
+    const ff hi = f_madd(f_splat(-0x1.08455ep-4f), z2, p1);
+    const ff p = f_madd(hi, z2, p0);
+    return f_madd(p, f_mul(r, z), r);
+}
+
+HX_FAST_F32_INLINE ff eval_atan(ff x) {
+    // Three-interval reduction folds |x| into [-tan(pi/8), tan(pi/8)] with a single division.
+    const ff a = f_abs(x);
+    const fm gt_lo = f_lt(f_splat(0x1.a8279ap-2f), a);
+    const fm gt_hi = f_lt(f_splat(0x1.3504f4p+1f), a);
+    const ff num = f_select(gt_hi, f_splat(-1.0f), f_sub(a, f_splat(1.0f)));
+    const ff den = f_select(gt_hi, a, f_add(a, f_splat(1.0f)));
+    const ff r = f_select(gt_lo, f_div_approx(num, den), a);
+    const ff offset = f_select(gt_hi, f_splat(0x1.921fb6p0f),
+                               f_select(gt_lo, f_splat(0x1.921fb6p-1f), f_splat(0.0f)));
+    return f_flip_sign(f_add(offset, atan_poly(r)), x);
+}
+
+HX_FAST_F32_INLINE ff eval_atan2(ff y, ff x) {
+    const ff a = f_abs(x);
+    const ff b = f_abs(y);
+    const fm small_y = f_le(b, a);
+    const ff large = f_select(small_y, a, b);
+    const ff small = f_select(small_y, b, a);
 #if defined(__cplusplus) || HX_FAST_WIDTH == 1
-    // Interpolating the odd residual over the full unit interval removes a second
-    // dependent division after atan2's ratio. Two chains overlap on scalar cores.
-    const ff z = f_mul(x, x);
+    // Scalar keeps one division and a branchless unit-interval polynomial in two parallel chains.
+    const ff r = f_div(small, large);
+    const ff z = f_mul(r, r);
     const ff w = f_mul(z, z);
     ff odd = f_madd(0x1.86406cp-10f, w, 0x1.aefb2cp-6f);
     ff even = f_madd(-0x1.2ba6b6p-7f, w, -0x1.9115a4p-5f);
@@ -184,41 +188,20 @@ HX_FAST_F32_INLINE ff atan_unit(ff x) {
     even = f_madd(even, w, -0x1.248952p-3f);
     odd = f_madd(odd, w, 0x1.999956p-3f);
     even = f_madd(even, w, -0x1.555556p-2f);
-    return f_madd(f_madd(odd, z, even), f_mul(x, z), x);
+    const ff theta = f_madd(f_madd(odd, z, even), f_mul(r, z), r);
 #else
-    // atan(x) = pi/4 + atan((x-1)/(x+1)) keeps the odd series inside tan(pi/8).
-    const fm small = f_le(x, f_splat(0.414213562373095f));
-    const ff shifted = f_div(f_sub(x, f_splat(1.0f)), f_add(x, f_splat(1.0f)));
-    const ff r = f_select(small, x, shifted);
-    const ff z = f_mul(r, r);
-    ff p = f_splat(1.0f / 17.0f);
-    p = f_madd(p, z, f_splat(-1.0f / 15.0f));
-    p = f_madd(p, z, f_splat(1.0f / 13.0f));
-    p = f_madd(p, z, f_splat(-1.0f / 11.0f));
-    p = f_madd(p, z, f_splat(1.0f / 9.0f));
-    p = f_madd(p, z, f_splat(-1.0f / 7.0f));
-    p = f_madd(p, z, f_splat(1.0f / 5.0f));
-    p = f_madd(p, z, f_splat(-1.0f / 3.0f));
-    const ff t = f_madd(p, f_mul(r, z), r);
-    return f_select(small, t, f_add(f_splat(0x1.921fb6p-1f), t));
+    // Folding (s/l - 1)/(s/l + 1) directly as (s - l)/(s + l) avoids a second division.
+    // Keep s + l below 2^126 so hardware reciprocal approximations stay normal.
+    const ff scale = f_select(f_le(f_splat(0x1p124f), large), f_splat(0.125f), f_splat(1.0f));
+    const ff l = f_mul(large, scale);
+    const ff s = f_mul(small, scale);
+    const fm mid = f_lt(f_mul(l, f_splat(0x1.a8279ap-2f)), s);
+    const ff num = f_select(mid, f_sub(s, l), s);
+    const ff den = f_select(mid, f_add(s, l), l);
+    const ff t = atan_poly(f_div_approx(num, den));
+    const ff theta = f_select(mid, f_add(f_splat(0x1.921fb6p-1f), t), t);
 #endif
-}
-
-HX_FAST_F32_INLINE ff eval_atan(ff x) {
-    const ff a = f_abs(x);
-    const fm small = f_le(a, f_splat(1.0f));
-    const ff inv = f_div(f_splat(1.0f), f_select(small, f_splat(1.0f), a));
-    const ff theta = atan_unit(f_select(small, a, inv));
-    return f_flip_sign(f_select(small, theta, f_sub(f_splat(0x1.921fb6p0f), theta)), x);
-}
-
-HX_FAST_F32_INLINE ff eval_atan2(ff y, ff x) {
-    const ff a = f_abs(x);
-    const ff b = f_abs(y);
-    const fm small = f_le(b, a);
-    const ff ratio = f_div(f_select(small, b, a), f_select(small, a, b));
-    const ff theta = atan_unit(ratio);
-    const ff value = f_select(small, theta, f_sub(f_splat(0x1.921fb6p0f), theta));
+    const ff value = f_select(small_y, theta, f_sub(f_splat(0x1.921fb6p0f), theta));
     return f_flip_sign(f_select(f_le(f_splat(0.0f), x), value,
                                 f_sub(f_splat(0x1.921fb6p1f), value)), y);
 }
@@ -229,40 +212,34 @@ HX_FAST_F32_INLINE ff eval_exp(ff x) {
     const ff q = quotient.value;
     ff r = f_madd(q, f_splat(-0x1.62e4p-1f), x);
     r = f_madd(q, f_splat(-0x1.7f7d1cp-20f), r);
-    ff p = f_splat(1.0f / 5040.0f);
-    p = f_madd(p, r, f_splat(1.0f / 720.0f));
-    p = f_madd(p, r, f_splat(1.0f / 120.0f));
-    p = f_madd(p, r, f_splat(1.0f / 24.0f));
-    p = f_madd(p, r, f_splat(1.0f / 6.0f));
-    p = f_madd(p, r, f_splat(0.5f));
-    const ff poly = f_add(f_splat(1.0f), f_madd(p, f_mul(r, r), r));
+    const ff r2 = f_mul(r, r);
+    const ff p0 = f_madd(f_splat(0x1.5554dep-3f), r, f_splat(0x1.000000p-1f));
+    const ff p1 = f_madd(f_splat(0x1.120b62p-7f), r, f_splat(0x1.55551ap-5f));
+    const ff hi = f_madd(f_splat(0x1.6d10fcp-10f), r2, p1);
+    const ff p = f_madd(hi, r2, p0);
+    const ff poly = f_add(f_splat(1.0f), f_madd(p, r2, r));
     const fu exponent = u_add(u_splat(127), quotient_low_bits(quotient));
     return f_mul(poly, f_from_bits(u_shl23(exponent)));
 }
 
 HX_FAST_F32_INLINE ff eval_log(ff x) {
     const fu bits = f_bits(x);
-#if defined(__cplusplus) || HX_FAST_WIDTH == 1
     // Carry into the exponent exactly when the significand exceeds rounded sqrt(2).
-    const fu scale = ((bits + (0x00800000u - 0x003504f4u)) >> 23) - 127u;
-    const ff fraction = f_from_bits(bits - (scale << 23));
+    const fu scale = u_sub(u_shr23(u_add(bits, u_splat(0x00800000u - 0x003504f4u))), u_splat(127));
+    const ff fraction = f_from_bits(u_sub(bits, u_shl23(scale)));
     const ff e = f_from_integer(scale);
-#else
-    const ff exponent = f_from_integer(u_sub(u_shr23(bits), u_splat(127)));
-    const ff m = f_from_bits(u_add(u_and(bits, u_splat(0x7fffffu)), u_splat(0x3f800000u)));
-    const fm small = f_le(m, f_splat(0x1.6a09e6p0f));
-    const ff fraction = f_select(small, m, f_mul(m, f_splat(0.5f)));
-    const ff e = f_add(exponent, f_select(small, f_splat(0.0f), f_splat(1.0f)));
-#endif
-    // The atanh series converges with |t| <= 0.172 and the numerator is exact by Sterbenz.
-    const ff t = f_div(f_sub(fraction, f_splat(1.0f)), f_add(fraction, f_splat(1.0f)));
-    const ff z = f_mul(t, t);
-    ff p = f_splat(2.0f / 11.0f);
-    p = f_madd(p, z, f_splat(2.0f / 9.0f));
-    p = f_madd(p, z, f_splat(2.0f / 7.0f));
-    p = f_madd(p, z, f_splat(2.0f / 5.0f));
-    p = f_madd(p, z, f_splat(2.0f / 3.0f));
-    const ff log_m = f_madd(p, f_mul(t, z), f_add(t, t));
+    // u = fraction - 1 is exact by Sterbenz and needs no division.
+    const ff u = f_sub(fraction, f_splat(1.0f));
+    const ff u2 = f_mul(u, u);
+    const ff u4 = f_mul(u2, u2);
+    const ff p0 = f_madd(f_splat(0x1.555554p-2f), u, f_splat(-0x1.fffffep-2f));
+    const ff p1 = f_madd(f_splat(0x1.99a012p-3f), u, f_splat(-0x1.00020cp-2f));
+    const ff p2 = f_madd(f_splat(0x1.22ea5ap-3f), u, f_splat(-0x1.548382p-3f));
+    const ff p3 = f_madd(f_splat(0x1.048f72p-3f), u, f_splat(-0x1.0cda32p-3f));
+    const ff q0 = f_madd(p1, u2, p0);
+    const ff q1 = f_madd(f_madd(f_splat(-0x1.3a4ff6p-4f), u2, p3), u2, p2);
+    const ff p = f_madd(q1, u4, q0);
+    const ff log_m = f_madd(p, u2, u);
     const ff low = f_madd(e, f_splat(0x1.7f7d1cp-20f), log_m);
     return f_madd(e, f_splat(0x1.62e4p-1f), low);
 }
