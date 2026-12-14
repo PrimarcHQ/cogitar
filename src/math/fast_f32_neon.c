@@ -39,12 +39,12 @@ static inline fu u_sub(fu a, fu b) { return vsubq_u32(a, b); }
 static inline fu u_shl23(fu value) { return vshlq_n_u32(value, 23); }
 static inline fu u_shr23(fu value) { return vshrq_n_u32(value, 23); }
 static inline fu u_shl31(fu value) { return vshlq_n_u32(value, 31); }
+static inline fu f_bits(ff x) { return vreinterpretq_u32_f32(x); }
+static inline ff f_from_bits(fu x) { return vreinterpretq_f32_u32(x); }
 static inline fm f_is_pos_normal(ff x) {
     return vcltq_u32(vsubq_u32(f_bits(x), u_splat(0x00800000u)), u_splat(0x7f000000u));
 }
 static inline fu u_from_integral(ff x) { return vreinterpretq_u32_s32(vcvtq_s32_f32(x)); }
 static inline ff f_from_integer(fu x) { return vcvtq_f32_s32(vreinterpretq_s32_u32(x)); }
-static inline fu f_bits(ff x) { return vreinterpretq_u32_f32(x); }
-static inline ff f_from_bits(fu x) { return vreinterpretq_f32_u32(x); }
 
 #include "fast_f32_entry.h"
