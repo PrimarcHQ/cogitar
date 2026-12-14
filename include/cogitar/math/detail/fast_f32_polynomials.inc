@@ -71,12 +71,22 @@ HX_FAST_F32_INLINE ff sin_poly(ff r) {
 
 HX_FAST_F32_INLINE ff eval_sin(ff x) {
 #if defined(__cplusplus) || HX_FAST_WIDTH == 1
+    // Small angles avoid binary64 conversions and table reduction; the factored form preserves -0.0f.
+    if (f_lt(f_abs(x), f_splat(0x1.921fb6p-1f))) {
+        const ff z = f_mul(x, x);
+        const ff z2 = f_mul(z, z);
+        const ff lo = f_mul(x, f_madd(f_splat(-0x1.555546p-3f), z, f_splat(1.0f)));
+        const ff hi = f_mul(f_madd(f_splat(-0x1.9943e0p-13f), z, f_splat(0x1.11073ap-7f)),
+                            f_mul(x, z2));
+        return f_add(lo, hi);
+    }
     // Reducing modulo pi/32 in binary64 keeps |r| <= pi/64 so one reduction step and a
-    // degree-3 polynomial cut scalar dependent-chain latency while staying <= 1 ULP.
-    const double d = (double)f_abs(x);
+    // degree-3 polynomial suffice; x is nonzero here so signed reduction needs no sign fixup.
+    const double d = (double)x;
     const double y = d_mul(d, 0x1.45f306dc9c883p+3);
-    const double q = d_round_nearest(y);
-    const uint32_t idx = (uint32_t)d_to_i32_nearest(y) & 63u;
+    const double biased = y + 0x1.8p52;
+    const double q = biased - 0x1.8p52;
+    const uint32_t idx = (uint32_t)d_bits(biased) & 63u;
     const double sin_k = cogitar_fast_f32_sin_tab[idx];
     const double cos_k = cogitar_fast_f32_sin_tab[idx + 16u];
     const double sc2 = d_mul(sin_k, -0x1.ffea325918c99p-2);
@@ -85,7 +95,7 @@ HX_FAST_F32_INLINE ff eval_sin(ff x) {
     const double z = d_mul(r, r);
     const double p0 = sin_k + d_mul(cos_k, r);
     const double p1 = sc2 + d_mul(cc3, r);
-    return f_flip_sign((float)(p0 + d_mul(p1, z)), x);
+    return (float)(p0 + d_mul(p1, z));
 #else
     // Reducing modulo pi needs one minimax polynomial and flips sign via the quotient's low bit.
     const ff a = f_abs(x);
@@ -102,11 +112,20 @@ HX_FAST_F32_INLINE ff eval_sin(ff x) {
 
 HX_FAST_F32_INLINE ff eval_cos(ff x) {
 #if defined(__cplusplus) || HX_FAST_WIDTH == 1
+    // Small angles avoid binary64 conversions and table reduction with a degree-6 minimax fit.
+    if (f_lt(f_abs(x), f_splat(0x1.921fb6p-1f))) {
+        const ff z = f_mul(x, x);
+        const ff z2 = f_mul(z, z);
+        const ff lo = f_madd(f_splat(-0x1.ffffb2p-2f), z, f_splat(1.0f));
+        const ff hi = f_mul(f_madd(f_splat(-0x1.644d62p-10f), z, f_splat(0x1.553e80p-5f)), z2);
+        return f_add(lo, hi);
+    }
     // Shifting the pi/32 table index by 16 evaluates cos(x) with the exact same critical path.
     const double d = (double)x;
     const double y = d_mul(d, 0x1.45f306dc9c883p+3);
-    const double q = d_round_nearest(y);
-    const uint32_t idx = ((uint32_t)d_to_i32_nearest(y) + 16u) & 63u;
+    const double biased = y + 0x1.8p52;
+    const double q = biased - 0x1.8p52;
+    const uint32_t idx = ((uint32_t)d_bits(biased) + 16u) & 63u;
     const double sin_k = cogitar_fast_f32_sin_tab[idx];
     const double cos_k = cogitar_fast_f32_sin_tab[idx + 16u];
     const double sc2 = d_mul(sin_k, -0x1.ffea325918c99p-2);
