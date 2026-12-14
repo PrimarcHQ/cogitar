@@ -57,6 +57,7 @@ HX_FAST_F32_INLINE fu quotient_low_bits(FastQuotient q) {
 #endif
 }
 
+#if !(defined(__cplusplus) || HX_FAST_WIDTH == 1)
 HX_FAST_F32_INLINE ff sin_poly(ff r) {
     const ff z = f_mul(r, r);
     const ff z2 = f_mul(z, z);
@@ -66,8 +67,26 @@ HX_FAST_F32_INLINE ff sin_poly(ff r) {
     const ff p = f_madd(hi, z2, p0);
     return f_madd(p, f_mul(r, z), r);
 }
+#endif
 
 HX_FAST_F32_INLINE ff eval_sin(ff x) {
+#if defined(__cplusplus) || HX_FAST_WIDTH == 1
+    // Reducing modulo pi/32 in binary64 keeps |r| <= pi/64 so one reduction step and a
+    // degree-3 polynomial cut scalar dependent-chain latency while staying <= 1 ULP.
+    const double d = (double)f_abs(x);
+    const double y = d_mul(d, 0x1.45f306dc9c883p+3);
+    const double q = d_round_nearest(y);
+    const uint32_t idx = (uint32_t)d_to_i32_nearest(y) & 63u;
+    const double sin_k = cogitar_fast_f32_sin_tab[idx];
+    const double cos_k = cogitar_fast_f32_sin_tab[idx + 16u];
+    const double sc2 = d_mul(sin_k, -0x1.ffea325918c99p-2);
+    const double cc3 = d_mul(cos_k, -0x1.554c9cac2c0c5p-3);
+    const double r = d - d_mul(q, 0x1.921fb54442d18p-4);
+    const double z = d_mul(r, r);
+    const double p0 = sin_k + d_mul(cos_k, r);
+    const double p1 = sc2 + d_mul(cc3, r);
+    return f_flip_sign((float)(p0 + d_mul(p1, z)), x);
+#else
     // Reducing modulo pi needs one minimax polynomial and flips sign via the quotient's low bit.
     const ff a = f_abs(x);
     const FastQuotient quotient = fast_quotient(f_mul(a, f_splat(0x1.45f306p-2f)));
@@ -78,9 +97,26 @@ HX_FAST_F32_INLINE ff eval_sin(ff x) {
     const ff value = sin_poly(r);
     const fu sign_flip = u_shl31(quotient_low_bits(quotient));
     return f_flip_sign(f_from_bits(u_xor(f_bits(value), sign_flip)), x);
+#endif
 }
 
 HX_FAST_F32_INLINE ff eval_cos(ff x) {
+#if defined(__cplusplus) || HX_FAST_WIDTH == 1
+    // Shifting the pi/32 table index by 16 evaluates cos(x) with the exact same critical path.
+    const double d = (double)x;
+    const double y = d_mul(d, 0x1.45f306dc9c883p+3);
+    const double q = d_round_nearest(y);
+    const uint32_t idx = ((uint32_t)d_to_i32_nearest(y) + 16u) & 63u;
+    const double sin_k = cogitar_fast_f32_sin_tab[idx];
+    const double cos_k = cogitar_fast_f32_sin_tab[idx + 16u];
+    const double sc2 = d_mul(sin_k, -0x1.ffea325918c99p-2);
+    const double cc3 = d_mul(cos_k, -0x1.554c9cac2c0c5p-3);
+    const double r = d - d_mul(q, 0x1.921fb54442d18p-4);
+    const double z = d_mul(r, r);
+    const double p0 = sin_k + d_mul(cos_k, r);
+    const double p1 = sc2 + d_mul(cc3, r);
+    return (float)(p0 + d_mul(p1, z));
+#else
     // Half-integer reduction modulo pi maps cos(|x|) to (-1)^(k+1) * sin(|x| - (k + 0.5) * pi),
     // keeping both split products exact and avoiding a second polynomial.
     const ff a = f_abs(x);
@@ -92,6 +128,7 @@ HX_FAST_F32_INLINE ff eval_cos(ff x) {
     const ff value = sin_poly(r);
     const fu sign_flip = u_xor(u_shl31(quotient_low_bits(quotient)), u_splat(0x80000000u));
     return f_from_bits(u_xor(f_bits(value), sign_flip));
+#endif
 }
 
 HX_FAST_F32_INLINE ff eval_tan(ff x) {
@@ -231,6 +268,21 @@ HX_FAST_F32_INLINE ff eval_atan2(ff y, ff x) {
 }
 
 HX_FAST_F32_INLINE ff eval_exp(ff x) {
+#if defined(__cplusplus) || HX_FAST_WIDTH == 1
+    // Reducing modulo ln(2)/64 keeps |r| <= ln(2)/128 so a degree-2 binary32 polynomial
+    // avoids binary64 conversions and stays <= 2 ULP across [-80, 80].
+    const float y = f_mul(x, 0x1.715476p+6f);
+    const float q = f_round_nearest(y);
+    const int32_t ki = f_to_i32_nearest(y);
+    const uint32_t idx = (uint32_t)ki & 63u;
+    const uint32_t shift = (uint32_t)((ki - (int32_t)idx) / 64) << 23;
+    const float scale = f_from_bits(f_bits(cogitar_fast_f32_exp2_f32[idx]) + shift);
+    const float sc2 = f_mul(scale, 0.5f);
+    const float r = (x - f_mul(q, 0x1.628000p-7f)) - f_mul(q, 0x1.90bfbep-17f);
+    const float r2 = f_mul(r, r);
+    const float p0 = scale + f_mul(scale, r);
+    return p0 + f_mul(sc2, r2);
+#else
     // The domain keeps both the result and the reconstructed power of two normal.
     const FastQuotient quotient = fast_quotient(f_mul(x, f_splat(0x1.715476p0f)));
     const ff q = quotient.value;
@@ -244,14 +296,52 @@ HX_FAST_F32_INLINE ff eval_exp(ff x) {
     const ff poly = f_add(f_splat(1.0f), f_madd(p, r2, r));
     const fu exponent = u_add(u_splat(127), quotient_low_bits(quotient));
     return f_mul(poly, f_from_bits(u_shl23(exponent)));
+#endif
 }
 
-HX_FAST_F32_INLINE ff eval_log_with_bias(ff x, fu exp_bias) {
+#if defined(__cplusplus) || HX_FAST_WIDTH == 1
+HX_FAST_F32_INLINE double eval_log_scalar_f64(float x) {
+    // 65-point table on [1, 2] has exact endpoints (1.0 and 2.0) so inputs near 1.0 suffer no
+    // cancellation and |r| <= 1/128 needs only a degree-3 polynomial.
+    const uint32_t bits = f_bits(x);
+    const int32_t e = (int32_t)(bits >> 23) - 127;
+    const uint32_t idx = ((bits & 0x007fffffu) + 0x00010000u) >> 17;
+    const double m = f_log_mantissa_to_double(x);
+    const double inv_m = cogitar_fast_f32_log_inv[idx];
+    const double log_base = d_mul((double)e, 0x1.62e42fefa39efp-1) + cogitar_fast_f32_log_val[idx];
+    const double r = d_mul(m, inv_m) - 1.0;
+    const double r2 = d_mul(r, r);
+    const double p0 = log_base + r;
+    const double p1 = -0.5 + d_mul(0x1.5555555555555p-2, r);
+    return p0 + d_mul(p1, r2);
+}
+
+HX_FAST_F32_INLINE ff eval_log(ff x) {
+    return (float)eval_log_scalar_f64(x);
+}
+
+HX_FAST_F32_INLINE ff eval_pow(ff x, ff y) {
+    // Keeping the intermediate y * log(x) in binary64 eliminates a round-trip and stays <= 1 ULP.
+    const double d = d_mul((double)y, eval_log_scalar_f64(x));
+    const double yd = d_mul(d, 0x1.71547652b82fep+6);
+    const double q = d_round_nearest(yd);
+    const int32_t ki = d_to_i32_nearest(yd);
+    const uint32_t idx = (uint32_t)ki & 63u;
+    const uint64_t shift = (uint64_t)(int64_t)((ki - (int32_t)idx) / 64) << 52;
+    const double scale = d_from_bits(d_bits(cogitar_fast_f32_exp2_f64[idx]) + shift);
+    const double sc2 = d_mul(scale, 0.5);
+    const double r = d - d_mul(q, 0x1.62e42fefa39efp-7);
+    const double r2 = d_mul(r, r);
+    const double p0 = scale + d_mul(scale, r);
+    return (float)(p0 + d_mul(sc2, r2));
+}
+#else
+HX_FAST_F32_INLINE ff eval_log(ff x) {
     const fu bits = f_bits(x);
     // Carry into the exponent exactly when the significand exceeds rounded sqrt(2).
     const fu scale = u_sub(u_shr23(u_add(bits, u_splat(0x00800000u - 0x003504f4u))), u_splat(127));
     const ff fraction = f_from_bits(u_sub(bits, u_shl23(scale)));
-    const ff e = f_from_integer(u_sub(scale, exp_bias));
+    const ff e = f_from_integer(scale);
     // u = fraction - 1 is exact by Sterbenz and needs no division.
     const ff u = f_sub(fraction, f_splat(1.0f));
     const ff u2 = f_sqr_vec(u);
@@ -268,34 +358,11 @@ HX_FAST_F32_INLINE ff eval_log_with_bias(ff x, fu exp_bias) {
     return f_madd_vec(e, f_splat(0x1.62e4p-1f), low);
 }
 
-HX_FAST_F32_INLINE ff eval_log(ff x) {
-    return eval_log_with_bias(x, u_splat(0));
-}
-
 HX_FAST_F32_INLINE ff eval_pow(ff x, ff y) {
     // Bounding |y log(x)| limits the propagation of the binary32 logarithm's error.
-#if defined(__cplusplus) || HX_FAST_WIDTH == 1
-    const fu bits = f_bits(x);
-    const fu scale = u_sub(u_shr23(u_add(bits, u_splat(0x00800000u - 0x003504f4u))), u_splat(127));
-    const ff fraction = f_from_bits(u_sub(bits, u_shl23(scale)));
-    const ff e = f_from_integer(scale);
-    const ff u = f_sub(fraction, f_splat(1.0f));
-    const ff u2 = f_mul(u, u);
-    const ff u4 = f_mul(u2, u2);
-    const ff p0 = f_madd(f_splat(0x1.555554p-2f), u, f_splat(-0x1.fffffep-2f));
-    const ff p1 = f_madd(f_splat(0x1.99a012p-3f), u, f_splat(-0x1.00020cp-2f));
-    const ff p2 = f_madd(f_splat(0x1.22ea5ap-3f), u, f_splat(-0x1.548382p-3f));
-    const ff p3 = f_madd(f_splat(0x1.048f72p-3f), u, f_splat(-0x1.0cda32p-3f));
-    const ff q0 = f_madd(p1, u2, p0);
-    const ff q1 = f_madd(f_madd(f_splat(-0x1.3a4ff6p-4f), u2, p3), u2, p2);
-    const ff log_m = f_madd(f_madd(q1, u4, q0), u2, u);
-    const ff low = f_madd(e, f_splat(0x1.7f7d1cp-20f), log_m);
-    const ff log_x = f_madd(e, f_splat(0x1.62e4p-1f), low);
-    return eval_exp(f_mul(y, log_x));
-#else
     return eval_exp(f_mul(y, eval_log(x)));
-#endif
 }
+#endif
 
 #ifdef __cplusplus
 }

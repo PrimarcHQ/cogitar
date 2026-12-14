@@ -239,3 +239,38 @@ under Intel SDE `-spr` exited 0 with zero scalar/span bit mismatches:
 | log | 1 | 1 | 1 |
 | atan2 | 3 | 3 | 2 |
 | pow | 3 | 3 | 3 |
+
+## Table-assisted scalar sin, cos, exp, log and pow (2026-12-14)
+
+To shorten scalar dependent-chain latency while staying unfused and bit-identical between inline
+scalar calls and `fast_f32_scalar.c`, the scalar paths for `sin`, `cos`, `exp`, `log` and `pow`
+use small read-only tables defined once in `src/math/fast_f32_scalar.c` (SIMD batch kernels are
+unchanged):
+
+- `sin` and `cos` share an 80-entry binary64 table of `sin(k * π / 32)` (`cos` shifts the index
+  by 16), reducing modulo `π / 32` in binary64 so `|r| <= π / 64` and a degree-3 minimax fit
+  suffices.
+- `exp` uses a 64-entry binary32 table of `2^(k / 64)` with two-part binary32 reduction modulo
+  `ln(2) / 64` (`|r| <= ln(2) / 128`) and a degree-2 polynomial.
+- `log` uses 65-entry binary64 reciprocal and logarithm tables at `1 + i / 64` (`i = 0..64`),
+  with exact endpoints at `1` and `2` so inputs near `1` have no cancellation and `|r| <= 1 / 128`
+  uses a degree-3 polynomial. `pow` composes the binary64 scalar logarithm directly with a
+  64-entry binary64 `2^(k / 64)` exponential reconstruction.
+- Where SSE4.1 is available, scalar rounding uses `roundsd`/`roundss` (`cvtsd2si`/`cvtss2si`
+  on SSE2), which is bit-identical to the `0x1.8p52`/`0x1.8p23f` bias path on these domains.
+
+Exhaustive Linux x86-64 Release scalar sweep (`COGITAR_FORCE_TIER=scalar`) exited 0 with zero
+inline/span bit mismatches:
+
+| Function | Tested | Scalar max (exhaustive) | First argmax |
+|---|---:|---:|---|
+| sin | 2,214,592,514 | 1 | `0x1.d12ed2p-12` |
+| cos | 2,214,592,514 | 1 | `0x1.000002p-12` |
+| tan | 2,214,592,514 | 3 | `0x1.8e195ep+0` |
+| asin | 2,130,706,434 | 3 | `0x1.002022p-1` |
+| acos | 2,130,706,434 | 4 | `0x1.15ad74p-1` |
+| atan | 4,278,190,080 | 3 | `0x1.a857c6p-2` |
+| exp | 2,235,564,034 | 2 | `0x1.0a31a6p-6` |
+| log | 2,130,706,432 | 2 | `0x1.01b09ep+0` |
+| atan2 | 68,182,605,824 | 3 | `(0x1.038d92p-126, 0x1p-126)` |
+| pow | 733,583,796 | 1 | `(0x1.9999cp-2, -0x1p+1)` |

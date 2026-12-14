@@ -36,11 +36,12 @@ namespace hx::math::fast {
 //
 // Approximation domains (inclusive): sin/cos/tan |x| <= 32 radians; asin/acos |x| <= 1;
 // atan finite x; atan2 both arguments finite and normal; exp |x| <= 80; log positive normal
-// x (scalar also handles positive subnormals inline); pow 0.4f <= x <= 2.5f and |y| <= 2.
-// Polynomial coefficients come from 80-digit Chebyshev interpolation on the reduced intervals
-// (see docs/fast-f32.md). Against ordinary Cogitar, exhaustive scalar and AVX2 unary maxima
-// are: sin 2, cos 2, tan 3, asin 3, acos 4, atan 3, exp 1, log 1 ULP; atan2 and pow slices
-// both peak at 3 ULP. The test ceiling is 4 ULP on every tier.
+// x; pow 0.4f <= x <= 2.5f and |y| <= 2.
+// Polynomial coefficients and scalar lookup tables are derived directly from the mathematical
+// definitions (see docs/fast-f32.md). Against ordinary Cogitar, exhaustive scalar maxima are:
+// sin 1, cos 1, tan 3, asin 3, acos 4, atan 3, exp 2, log 2, atan2 3, pow 1 ULP; exhaustive
+// AVX2 maxima are: sin 2, cos 2, tan 3, asin 3, acos 4, atan 3, exp 1, log 1, atan2 3, pow 3
+// ULP. The test ceiling is 4 ULP on every tier.
 // Ordinary f32 pow is correctly rounded: its budget is 0 ULP against rounded MPFR results.
 //
 // These functions delegate outside the approximation domains to the ordinary functions.
@@ -64,6 +65,7 @@ HX_FAST_F32_COLD inline f32 cos(f32 x) noexcept { return math::cos(x); }
 HX_FAST_F32_COLD inline f32 tan(f32 x) noexcept { return math::tan(x); }
 HX_FAST_F32_COLD inline f32 atan2(f32 y, f32 x) noexcept { return math::atan2(y, x); }
 HX_FAST_F32_COLD inline f32 exp(f32 x) noexcept { return math::exp(x); }
+HX_FAST_F32_COLD inline f32 log(f32 x) noexcept { return math::log(x); }
 HX_FAST_F32_COLD inline f32 pow(f32 x, f32 y) noexcept { return math::pow(x, y); }
 #undef HX_FAST_F32_COLD
 }
@@ -113,16 +115,8 @@ HX_FAST_F32_COLD inline f32 pow(f32 x, f32 y) noexcept { return math::pow(x, y);
 }
 
 [[nodiscard]] HX_FORCE_INLINE f32 log(f32 x) noexcept {
-    // Handle positive subnormals and special values inline so loops can auto-vectorize.
-    const u32 bits = f32_detail::f_bits(x);
-    const bool is_sub = (bits - 1u) < 0x007fffffu;
-    const f32 x_norm = is_sub ? (x * 0x1p24f) : x;
-    const u32 exp_bias = is_sub ? 24u : 0u;
-    const f32 poly = f32_detail::eval_log_with_bias(x_norm, exp_bias);
-    const f32 non_pos = (bits & 0x7fffffffu) == 0u ? f32_detail::f_from_bits(0xff800000u)
-                                                   : f32_detail::f_from_bits(0x7fc00000u);
-    const f32 special = bits == 0x7f800000u ? x : non_pos;
-    return (bits - 1u) < 0x7f7fffffu ? poly : special;
+    if (HX_EXPECT(f32_detail::valid_log(x), 1)) return f32_detail::eval_log(x);
+    return f32_cold::log(x);
 }
 
 [[nodiscard]] HX_FORCE_INLINE f32 pow(f32 x, f32 y) noexcept {
