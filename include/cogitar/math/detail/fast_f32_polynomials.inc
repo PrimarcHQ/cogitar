@@ -84,8 +84,9 @@ HX_FAST_F32_INLINE ff eval_sin(ff x) {
     // degree-3 polynomial suffice; x is nonzero here so signed reduction needs no sign fixup.
     const double d = (double)x;
     const double y = d_mul(d, 0x1.45f306dc9c883p+3);
-    const double q = d_round_nearest(y);
-    const uint32_t idx = (uint32_t)d_to_i32_nearest(y) & 63u;
+    const double biased = y + 0x1.8p52;
+    const double q = biased - 0x1.8p52;
+    const uint32_t idx = (uint32_t)d_bits(biased) & 63u;
     const double sin_k = cogitar_fast_f32_sin_tab[idx];
     const double cos_k = cogitar_fast_f32_sin_tab[idx + 16u];
     const double sc2 = d_mul(sin_k, -0x1.ffea325918c99p-2);
@@ -122,8 +123,9 @@ HX_FAST_F32_INLINE ff eval_cos(ff x) {
     // Shifting the pi/32 table index by 16 evaluates cos(x) with the exact same critical path.
     const double d = (double)x;
     const double y = d_mul(d, 0x1.45f306dc9c883p+3);
-    const double q = d_round_nearest(y);
-    const uint32_t idx = ((uint32_t)d_to_i32_nearest(y) + 16u) & 63u;
+    const double biased = y + 0x1.8p52;
+    const double q = biased - 0x1.8p52;
+    const uint32_t idx = ((uint32_t)d_bits(biased) + 16u) & 63u;
     const double sin_k = cogitar_fast_f32_sin_tab[idx];
     const double cos_k = cogitar_fast_f32_sin_tab[idx + 16u];
     const double sc2 = d_mul(sin_k, -0x1.ffea325918c99p-2);
