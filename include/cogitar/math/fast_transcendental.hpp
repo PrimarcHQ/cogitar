@@ -37,8 +37,10 @@ namespace hx::math::fast {
 // Approximation domains (inclusive): sin/cos/tan |x| <= 32 radians; asin/acos |x| <= 1;
 // atan finite x; atan2 both arguments finite and normal; exp |x| <= 80; log positive normal
 // x; pow 0.4f <= x <= 2.5f and |y| <= 2.
-// Polynomial coefficients and scalar lookup tables are derived directly from the mathematical
-// definitions (see docs/fast-f32.md). Against ordinary Cogitar, exhaustive scalar maxima are:
+// Scalar log also accepts positive subnormals inline, by scaling them by 2^24.
+// Polynomial and rational coefficients are fitted to the mathematical definitions at Chebyshev
+// nodes by iteratively reweighted least squares, a near-minimax fit. Scalar lookup tables are
+// computed directly from the mathematical definitions (see docs/fast-f32.md). Against ordinary Cogitar, exhaustive scalar maxima are:
 // sin 2, cos 2, tan 3, asin 3, acos 4, atan 3, exp 2, log 1, atan2 3, pow 1 ULP; exhaustive
 // AVX2 maxima are: sin 2, cos 2, tan 3, asin 3, acos 4, atan 3, exp 1, log 1, atan2 3, pow 3
 // ULP. The test ceiling is 4 ULP on every tier.

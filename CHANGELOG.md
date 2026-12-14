@@ -14,9 +14,12 @@
   `Mat4x4` multiplication, `Vec3` cross product, and quaternion product, rotation
   and axis-angle construction now use faster SIMD and guarded fast paths while
   preserving bit-identical simulation results.
-- **Fast f32 transcendentals:** Scalar `sin`, `cos`, `exp`, `log` and `pow` now
-  use compact read-only lookup tables with shorter-depth polynomials to cut
-  single-call latency while staying unfused and within the 4-ULP ceiling.
+- **Fast f32 transcendentals:** Scalar `sin`, `cos`, `exp` and `pow` now use
+  compact read-only lookup tables with shorter-depth polynomials. `sin` and
+  `cos` add a table-free small-angle path below pi/4. Scalar `log` uses a
+  factored symmetric rational approximation with no tables and handles
+  subnormals inline. These cut single-call latency while staying unfused and
+  within the 4-ULP ceiling.
 - **Tests:** the library's own tests now build without `-Wdouble-promotion`
   warnings under GCC. The library itself is unchanged.
 
