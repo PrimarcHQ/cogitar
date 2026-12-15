@@ -241,30 +241,17 @@ template <int lane>
     }
 #elif defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
     if !consteval {
-#if defined(__AVX2__)
-        const __m256 c01 = _mm256_loadu_ps(&m.columns[0].x);
-        const __m256 c23 = _mm256_loadu_ps(&m.columns[2].x);
-        const __m256 lo = _mm256_unpacklo_ps(c01, c23);
-        const __m256 hi = _mm256_unpackhi_ps(c01, c23);
-        const __m256 p0 = _mm256_permute2f128_ps(lo, hi, 0x20);
-        const __m256 p1 = _mm256_permute2f128_ps(lo, hi, 0x31);
-        const __m256 r02 = _mm256_unpacklo_ps(p0, p1);
-        const __m256 r13 = _mm256_unpackhi_ps(p0, p1);
-        Mat4x4 out;
-        _mm_storeu_ps(&out.columns[0].x, _mm256_castps256_ps128(r02));
-        _mm_storeu_ps(&out.columns[1].x, _mm256_castps256_ps128(r13));
-        _mm_storeu_ps(&out.columns[2].x, _mm256_extractf128_ps(r02, 1));
-        _mm_storeu_ps(&out.columns[3].x, _mm256_extractf128_ps(r13, 1));
-        return out;
-#else
-        __m128 c0 = HX_BIT_CAST(__m128, m.columns[0]);
-        __m128 c1 = HX_BIT_CAST(__m128, m.columns[1]);
-        __m128 c2 = HX_BIT_CAST(__m128, m.columns[2]);
-        __m128 c3 = HX_BIT_CAST(__m128, m.columns[3]);
+        __m128 c0 = _mm_loadu_ps(&m.columns[0].x);
+        __m128 c1 = _mm_loadu_ps(&m.columns[1].x);
+        __m128 c2 = _mm_loadu_ps(&m.columns[2].x);
+        __m128 c3 = _mm_loadu_ps(&m.columns[3].x);
         _MM_TRANSPOSE4_PS(c0, c1, c2, c3);
-        return Mat4x4{{HX_BIT_CAST(Vec4, c0), HX_BIT_CAST(Vec4, c1),
-                       HX_BIT_CAST(Vec4, c2), HX_BIT_CAST(Vec4, c3)}};
-#endif
+        Mat4x4 out;
+        _mm_storeu_ps(&out.columns[0].x, c0);
+        _mm_storeu_ps(&out.columns[1].x, c1);
+        _mm_storeu_ps(&out.columns[2].x, c2);
+        _mm_storeu_ps(&out.columns[3].x, c3);
+        return out;
     }
 #endif
     return Mat4x4{{{.x = m.columns[0].x,
@@ -307,155 +294,11 @@ namespace detail {
     return p;
 }
 
-#if defined(__AVX2__)
-[[nodiscard]] HX_FORCE_INLINE __m256 inv_mul256(__m256 a, __m256 b) noexcept {
-    __m256 p = _mm256_mul_ps(a, b);
-    HX_MATRIX_UNFUSED_BARRIER(p);
-    return p;
-}
-#endif
-
 [[nodiscard]] HX_FORCE_INLINE Mat4x4 inverse_x86_inline(const Mat4x4& m) noexcept {
-#if defined(__AVX2__)
-    const __m256 c01 = _mm256_loadu_ps(&m.columns[0].x);
-    const __m256 c23 = _mm256_loadu_ps(&m.columns[2].x);
-#if HX_ASSERT_LEVEL >= 1
-    const __m256 sign_mask256 = _mm256_set1_ps(-0.0f);
-    const __m256 abs_sum = _mm256_add_ps(_mm256_andnot_ps(sign_mask256, c01),
-                                         _mm256_andnot_ps(sign_mask256, c23));
-    const __m128 row_l1 = _mm_add_ps(_mm256_castps256_ps128(abs_sum),
-                                     _mm256_extractf128_ps(abs_sum, 1));
-    const __m128 prod2 = _mm_mul_ps(row_l1, _mm_movehl_ps(row_l1, row_l1));
-    const __m128 row_prod = _mm_mul_ss(prod2, _mm_shuffle_ps(prod2, prod2, _MM_SHUFFLE(1, 1, 1, 1)));
-#endif
-    const __m128 c0 = _mm256_castps256_ps128(c01);
-    const __m128 c1 = _mm256_extractf128_ps(c01, 1);
-    const __m128 c2 = _mm256_castps256_ps128(c23);
-    const __m128 c3 = _mm256_extractf128_ps(c23, 1);
-
-    const auto pack = [](__m128 lo, __m128 hi) noexcept {
-        return _mm256_insertf128_ps(_mm256_castps128_ps256(lo), hi, 1);
-    };
-    const auto dup = [](__m128 v) noexcept {
-        return _mm256_insertf128_ps(_mm256_castps128_ps256(v), v, 1);
-    };
-    const auto swap_n256 = [](__m256 v) noexcept {
-        return _mm256_permute_ps(v, _MM_SHUFFLE(2, 3, 0, 1));
-    };
-    const auto swap_h256 = [](__m256 v) noexcept {
-        return _mm256_permute_ps(v, _MM_SHUFFLE(1, 0, 3, 2));
-    };
-    const auto swap_h = [](__m128 v) noexcept {
-        return _mm_shuffle_ps(v, v, _MM_SHUFFLE(1, 0, 3, 2));
-    };
-
-    const __m128 ab = _mm_movelh_ps(c0, c1);
-    const __m128 cd = _mm_movelh_ps(c2, c3);
-    const __m128 row0 = _mm_shuffle_ps(ab, cd, _MM_SHUFFLE(2, 0, 2, 0));
-    const __m128 row1 = _mm_shuffle_ps(cd, ab, _MM_SHUFFLE(3, 1, 3, 1));
-    const __m128 ef = _mm_movehl_ps(c1, c0);
-    const __m128 gh = _mm_movehl_ps(c3, c2);
-    const __m128 row2_orig = _mm_shuffle_ps(ef, gh, _MM_SHUFFLE(2, 0, 2, 0));
-    const __m128 row3 = _mm_shuffle_ps(gh, ef, _MM_SHUFFLE(3, 1, 3, 1));
-    const __m128 row2 = swap_h(row2_orig);
-
-    // Compute all six 2x2 minor pairs in three 256-bit multiplies.
-    const __m256 tmp12 = swap_n256(inv_mul256(pack(row2_orig, row1), pack(row3, row2_orig)));
-    const __m256 tmp12_h = swap_h256(tmp12);
-    const __m256 tmp34 = swap_n256(inv_mul256(pack(swap_h(row1), row0), pack(row3, row1)));
-    const __m256 tmp34_h = swap_h256(tmp34);
-
-    // Block 1: minor0 (row1) and minor1 (row0) from tmp1.
-    const __m256 r10 = pack(row1, row0);
-    const __m256 b1 = _mm256_sub_ps(inv_mul256(r10, dup(_mm256_castps256_ps128(tmp12_h))),
-                                    inv_mul256(r10, dup(_mm256_castps256_ps128(tmp12))));
-    __m128 minor0 = _mm256_castps256_ps128(b1);
-    __m128 minor1 = swap_h(_mm256_extractf128_ps(b1, 1));
-
-    // Block 2: minor0 (row3) and minor3 (row0) from tmp2.
-    const __m256 r30 = pack(row3, row0);
-    const __m256 p2a = inv_mul256(r30, dup(_mm256_extractf128_ps(tmp12, 1)));
-    const __m256 p2b = inv_mul256(r30, dup(_mm256_extractf128_ps(tmp12_h, 1)));
-    minor0 = _mm_sub_ps(_mm_add_ps(_mm256_castps256_ps128(p2a), minor0),
-                        _mm256_castps256_ps128(p2b));
-    __m128 minor3 = swap_h(_mm_sub_ps(_mm256_extractf128_ps(p2b, 1),
-                                      _mm256_extractf128_ps(p2a, 1)));
-
-    // Block 3: minor0 (row2) and minor2 (row0) from tmp3.
-    const __m256 r20 = pack(row2, row0);
-    const __m256 p3a = inv_mul256(r20, dup(_mm256_castps256_ps128(tmp34)));
-    const __m256 p3b = inv_mul256(r20, dup(_mm256_castps256_ps128(tmp34_h)));
-    minor0 = _mm_sub_ps(_mm_add_ps(_mm256_castps256_ps128(p3a), minor0),
-                        _mm256_castps256_ps128(p3b));
-    __m128 minor2 = swap_h(_mm_sub_ps(_mm256_extractf128_ps(p3b, 1),
-                                      _mm256_extractf128_ps(p3a, 1)));
-
-    // Start 1/det once minor0 is ready so the division overlaps with the remaining cofactors.
-    const __m128 terms = inv_mul(row0, minor0);
-    const __m128 t_hi = _mm_movehl_ps(terms, terms);
-    const __m128 t_sum = _mm_add_ps(terms, _mm_shuffle_ps(terms, terms, _MM_SHUFFLE(1, 1, 1, 1)));
-    const __m128 t_hi_sum = _mm_add_ss(t_hi, _mm_shuffle_ps(t_hi, t_hi, _MM_SHUFFLE(1, 1, 1, 1)));
-    const __m128 det_v = _mm_add_ss(t_sum, t_hi_sum);
-    const __m128 inv_det = _mm_div_ss(_mm_set_ss(1.0f), det_v);
-    const __m256 scale256 = _mm256_broadcastss_ps(inv_det);
-#if HX_ASSERT_LEVEL >= 1
-    const __m128 abs_det = _mm_andnot_ps(_mm_set1_ps(-0.0f), det_v);
-    const __m128 m_rp = _mm_cmpge_ss(row_prod, _mm_set_ss(0x1p-100f));
-    const __m128 m_fin = _mm_cmplt_ss(abs_det, _mm_set_ss(std::numeric_limits<f32>::infinity()));
-    const __m128 m_gt = _mm_cmpgt_ss(abs_det, _mm_mul_ss(row_prod, _mm_set_ss(0x1p-15f)));
-    const int det_mask =
-        _mm_cvtsi128_si32(_mm_castps_si128(_mm_and_ps(m_rp, _mm_and_ps(m_fin, m_gt))));
-#endif
-
-    // Block 4: minor2 (row3) and minor3 (row2) from tmp4.
-    const __m256 r32 = pack(row3, row2);
-    const __m256 p4a = inv_mul256(r32, dup(_mm256_extractf128_ps(tmp34, 1)));
-    const __m256 p4b = inv_mul256(r32, dup(_mm256_extractf128_ps(tmp34_h, 1)));
-    minor2 = _mm_sub_ps(_mm256_castps256_ps128(p4b),
-                        _mm_add_ps(_mm256_castps256_ps128(p4a), minor2));
-    minor3 = _mm_sub_ps(_mm_sub_ps(_mm256_extractf128_ps(p4a, 1), minor3),
-                        _mm256_extractf128_ps(p4b, 1));
-
-    const __m256 tmp56 = swap_n256(inv_mul256(dup(row0), pack(row3, row2)));
-    const __m256 tmp56_h = swap_h256(tmp56);
-
-    // Block 5: minor1 (row2) and minor2 (row1) from tmp5.
-    const __m256 r21 = pack(row2, row1);
-    const __m256 p5a = inv_mul256(r21, dup(_mm256_castps256_ps128(tmp56)));
-    const __m256 p5b = inv_mul256(r21, dup(_mm256_castps256_ps128(tmp56_h)));
-    minor1 = _mm_add_ps(_mm256_castps256_ps128(p5b),
-                        _mm_sub_ps(minor1, _mm256_castps256_ps128(p5a)));
-    minor2 = _mm_sub_ps(_mm_add_ps(_mm256_extractf128_ps(p5a, 1), minor2),
-                        _mm256_extractf128_ps(p5b, 1));
-
-    // Block 6: minor1 (row3) and minor3 (row1) from tmp6.
-    const __m256 r31 = pack(row3, row1);
-    const __m256 p6a = inv_mul256(r31, dup(_mm256_extractf128_ps(tmp56, 1)));
-    const __m256 p6b = inv_mul256(r31, dup(_mm256_extractf128_ps(tmp56_h, 1)));
-    minor1 = _mm_sub_ps(_mm_add_ps(_mm256_castps256_ps128(p6a), minor1),
-                        _mm256_castps256_ps128(p6b));
-    minor3 = _mm_add_ps(_mm256_extractf128_ps(p6b, 1),
-                        _mm_sub_ps(minor3, _mm256_extractf128_ps(p6a, 1)));
-
-    __m256 out01 = inv_mul256(pack(minor0, minor1), scale256);
-    __m256 out23 = inv_mul256(pack(minor2, minor3), scale256);
-#if HX_ASSERT_LEVEL >= 1
-    const __m256 out_sum = _mm256_add_ps(out01, out23);
-    const __m256 out_z = _mm256_sub_ps(out_sum, out_sum);
-    const int out_mask = _mm256_movemask_ps(_mm256_cmp_ps(out_z, _mm256_setzero_ps(), _CMP_EQ_OQ));
-    if (HX_EXPECT((det_mask & out_mask) != 255, 0)) {
-        return inverse_f32_fallback(m);
-    }
-#endif
-    Mat4x4 out;
-    _mm256_storeu_ps(&out.columns[0].x, out01);
-    _mm256_storeu_ps(&out.columns[2].x, out23);
-    return out;
-#else
-    const __m128 c0 = HX_BIT_CAST(__m128, m.columns[0]);
-    const __m128 c1 = HX_BIT_CAST(__m128, m.columns[1]);
-    const __m128 c2 = HX_BIT_CAST(__m128, m.columns[2]);
-    const __m128 c3 = HX_BIT_CAST(__m128, m.columns[3]);
+    const __m128 c0 = _mm_loadu_ps(&m.columns[0].x);
+    const __m128 c1 = _mm_loadu_ps(&m.columns[1].x);
+    const __m128 c2 = _mm_loadu_ps(&m.columns[2].x);
+    const __m128 c3 = _mm_loadu_ps(&m.columns[3].x);
 #if HX_ASSERT_LEVEL >= 1
     // Compute the row one-norm product up front so c0..c3 die before cofactor pressure.
     const __m128 sign_mask = _mm_set1_ps(-0.0f);
@@ -562,7 +405,6 @@ namespace detail {
 #endif
     return Mat4x4{{HX_BIT_CAST(Vec4, out0), HX_BIT_CAST(Vec4, out1),
                    HX_BIT_CAST(Vec4, out2), HX_BIT_CAST(Vec4, out3)}};
-#endif
 }
 #endif
 

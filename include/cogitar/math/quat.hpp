@@ -96,11 +96,9 @@ namespace detail {
     const auto x = quat_term(_mm_set1_ps(a.x), _mm_shuffle_ps(r, r, _MM_SHUFFLE(0, 1, 2, 3)));
     const auto y = quat_term(_mm_set1_ps(a.y), _mm_shuffle_ps(r, r, _MM_SHUFFLE(1, 0, 3, 2)));
     const auto z = quat_term(_mm_set1_ps(a.z), _mm_shuffle_ps(r, r, _MM_SHUFFLE(2, 3, 0, 1)));
-    // Flip only the subtrahends, so each lane still accumulates in w, x, y, z order.
-    const auto wx = _mm_add_ps(w, _mm_xor_ps(x, _mm_setr_ps(0, -0.0f, 0, -0.0f)));
-    const auto wxy = _mm_add_ps(wx, _mm_xor_ps(y, _mm_setr_ps(0, 0, -0.0f, -0.0f)));
-    const auto result = _mm_add_ps(wxy, _mm_xor_ps(z, _mm_setr_ps(-0.0f, 0, 0, -0.0f)));
-    // XOR would also flip the sign of a NaN product.
+    const auto wx = _mm_add_ps(w, _mm_xor_ps(x, _mm_setr_ps(0.0f, -0.0f, 0.0f, -0.0f)));
+    const auto wxy = _mm_add_ps(wx, _mm_xor_ps(y, _mm_setr_ps(0.0f, 0.0f, -0.0f, -0.0f)));
+    const auto result = _mm_add_ps(wxy, _mm_xor_ps(z, _mm_setr_ps(-0.0f, 0.0f, 0.0f, -0.0f)));
     if (HX_EXPECT(_mm_movemask_ps(_mm_cmpunord_ps(result, result)) != 0, 0)) {
         return quat_product_scalar(a, b);
     }
