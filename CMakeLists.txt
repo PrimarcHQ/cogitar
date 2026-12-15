@@ -138,6 +138,7 @@ add_library(cogitar STATIC
     src/math/bvh.cpp src/math/dispatch.cpp src/math/eigen.cpp src/math/geometry.cpp src/math/matrix.cpp src/math/quat.cpp
     src/math/obb.cpp
     src/math/quatd.cpp
+    src/math/rot2.cpp
     src/math/euler.cpp
     src/math/inverse_trigonometric.cpp src/math/pow.cpp src/math/projection.cpp
     src/math/scalar_kernels.cpp src/math/transcendental.cpp src/math/triangulation.cpp src/math/world_position.cpp
