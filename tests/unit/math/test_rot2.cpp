@@ -28,8 +28,13 @@ TEST_CASE("C2D positive radians rotate counterclockwise") {
     CHECK(relative_angle(quarter, Rot2{-1, 0}) == -half_pi);
 }
 
+TEST_CASE("C2D one radian rounds both components to binary32") {
+    CHECK(make_rot2(1) == Rot2{0x1.14a28p-1f, 0x1.aed548p-1f});
+}
+
 TEST_CASE("C2D composition conjugates only the first inverse operand") {
     const Rot2 q{0.6f, 0.8f};
+    CHECK(inv_mul(q, q) == Rot2{});
     CHECK(mul(quarter, q) == Rot2{-0.8f, 0.6f});
     CHECK(inv_mul(quarter, q) == Rot2{0.8f, -0.6f});
     CHECK(mul(q, inverse(q)) == Rot2{});
@@ -71,11 +76,18 @@ TEST_CASE("C2D bounds include touching corners but exclude separated boxes") {
 
 TEST_CASE("C2D asymmetric system distinguishes columns and signs") {
     const Mat2 m{{{3, 1}, {5, 2}}};
+    CHECK(m * Vec2{-2, 2} == Vec2{4, 2});
     const Mat2 inv = inverse(m);
     CHECK(inv.columns[0] == Vec2{2, -1});
     CHECK(inv.columns[1] == Vec2{-5, 3});
     CHECK(solve(m, {1, 0}) == Vec2{2, -1});
     CHECK(solve(m, {4, 2}) == Vec2{-2, 2});
+}
+
+TEST_CASE("C2D tiny invertible blocks do not collapse to singular") {
+    const Mat2 m{{{0x1p-80f, 0}, {0, 0x1p-80f}}};
+    CHECK(inverse(m).columns[0] == Vec2{0x1p80f, 0});
+    CHECK(solve(m, {0, 1}) == Vec2{0, 0x1p80f});
 }
 
 TEST_CASE("C2D singular systems produce no impulse") {
