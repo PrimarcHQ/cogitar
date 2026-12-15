@@ -6,25 +6,8 @@
 #include <string.h>
 
 #if (defined(__SSE2__) || defined(_M_X64)) && !defined(HX_SIMD_FORCE_SCALAR)
-#if defined(__SSE4_1__)
-#include <smmintrin.h>
-#define HX_FAST_F32_SCALAR_SSE41
-#else
 #include <emmintrin.h>
-#endif
 #define HX_FAST_F32_SCALAR_SSE2
-#endif
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-extern const double cogitar_fast_f32_sin_tab[80];
-extern const float cogitar_fast_f32_exp2_f32[64];
-extern const double cogitar_fast_f32_exp2_f64[64];
-extern const double cogitar_fast_f32_log_inv[65];
-extern const double cogitar_fast_f32_log_val[65];
-#ifdef __cplusplus
-}
 #endif
 
 #ifdef __cplusplus
@@ -54,7 +37,9 @@ HX_FAST_F32_INLINE fu u_splat(uint32_t x) { return x; }
 HX_FAST_F32_INLINE ff f_add(ff a, ff b) { return a + b; }
 HX_FAST_F32_INLINE ff f_sub(ff a, ff b) { return a - b; }
 HX_FAST_F32_INLINE ff f_mul(ff a, ff b) {
-#ifdef HX_FAST_F32_HAS_MUL_BARRIER
+#ifdef HX_FP_CONTRACT_OFF
+    return a * b;
+#elif defined(HX_FAST_F32_HAS_MUL_BARRIER)
     // Keep the rounded product even when a consuming addition is visible after inlining.
     return __builtin_assoc_barrier(a * b);
 #elif defined(__cplusplus) && defined(__clang__) && defined(HX_CPU_X86)
@@ -69,7 +54,9 @@ HX_FAST_F32_INLINE ff f_mul(ff a, ff b) {
 // Vectorizable unfused product: prevents FMA contraction without inline assembly so loops
 // over call-free scalar functions can auto-vectorize to unfused SIMD.
 HX_FAST_F32_INLINE ff f_mul_vec(ff a, ff b) {
-#ifdef HX_FAST_F32_HAS_MUL_BARRIER
+#ifdef HX_FP_CONTRACT_OFF
+    return a * b;
+#elif defined(HX_FAST_F32_HAS_MUL_BARRIER)
     return __builtin_assoc_barrier(a * b);
 #elif defined(__cplusplus) && defined(HX_FAST_F32_HAS_CANONICALIZE)
     return __builtin_canonicalizef(a * b);
@@ -131,81 +118,10 @@ HX_FAST_F32_INLINE ff f_select_sign(ff sign_src, ff if_neg, ff if_pos) {
 
 HX_FAST_F32_INLINE fm f_is_pos_normal(ff x) { return f_bits(x) - 0x00800000u < 0x7f000000u; }
 
-HX_FAST_F32_INLINE double d_mul(double a, double b) {
-#ifdef HX_FAST_F32_HAS_MUL_BARRIER
-    return __builtin_assoc_barrier(a * b);
-#elif defined(__cplusplus) && defined(__clang__) && defined(HX_CPU_X86)
-    double product = a * b;
-    __asm__("" : "+x"(product));
-    return product;
-#else
-    return a * b;
-#endif
-}
-
-HX_FAST_F32_INLINE uint64_t d_bits(double value) {
-    uint64_t out;
-    memcpy(&out, &value, sizeof out);
-    return out;
-}
-
-HX_FAST_F32_INLINE double d_from_bits(uint64_t bits) {
-    double out;
-    memcpy(&out, &bits, sizeof out);
-    return out;
-}
-
-HX_FAST_F32_INLINE double d_round_nearest(double x) {
-#ifdef HX_FAST_F32_SCALAR_SSE41
-    return _mm_cvtsd_f64(
-        _mm_round_sd(_mm_setzero_pd(), _mm_set_sd(x), _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC));
-#else
-    return (x + 0x1.8p52) - 0x1.8p52;
-#endif
-}
-
-HX_FAST_F32_INLINE int32_t d_to_i32_nearest(double x) {
-#ifdef HX_FAST_F32_SCALAR_SSE2
-    return _mm_cvtsd_si32(_mm_set_sd(x));
-#else
-    return (int32_t)d_bits(x + 0x1.8p52);
-#endif
-}
-
-HX_FAST_F32_INLINE float f_round_nearest(float x) {
-#ifdef HX_FAST_F32_SCALAR_SSE41
-    return _mm_cvtss_f32(
-        _mm_round_ss(_mm_setzero_ps(), _mm_set_ss(x), _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC));
-#else
-    return (x + 0x1.8p23f) - 0x1.8p23f;
-#endif
-}
-
-HX_FAST_F32_INLINE int32_t f_to_i32_nearest(float x) {
-#ifdef HX_FAST_F32_SCALAR_SSE2
-    return _mm_cvtss_si32(_mm_set_ss(x));
-#else
-    return (int32_t)f_bits(x + 0x1.8p23f);
-#endif
-}
-
-HX_FAST_F32_INLINE double f_log_mantissa_to_double(float x) {
-#ifdef HX_FAST_F32_SCALAR_SSE2
-    // Keep the mantissa extraction in XMM to avoid a GPR round-trip before the multiply.
-    const __m128 vx = _mm_set_ss(x);
-    const __m128 vm = _mm_or_ps(_mm_and_ps(vx, _mm_castsi128_ps(_mm_set1_epi32(0x007fffff))),
-                                _mm_castsi128_ps(_mm_set1_epi32(0x3f800000)));
-    return _mm_cvtsd_f64(_mm_cvtss_sd(_mm_setzero_pd(), vm));
-#else
-    return (double)f_from_bits((f_bits(x) & 0x007fffffu) | 0x3f800000u);
-#endif
-}
-
 #undef HX_FAST_F32_INLINE
 #undef HX_FAST_F32_HAS_MUL_BARRIER
 #undef HX_FAST_F32_HAS_CANONICALIZE
 #undef HX_FAST_F32_HAS_ELEM_SQRT
-#undef HX_FAST_F32_SCALAR_SSE41
 #undef HX_FAST_F32_SCALAR_SSE2
 #ifdef __cplusplus
 }

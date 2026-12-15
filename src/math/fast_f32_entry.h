@@ -26,7 +26,9 @@ HX_FAST_BINARY(HX_FAST_PAIR, cogitar_fast_scalar_)
 // A mixed block uses the scalar fast entry points before any aliased input is overwritten.
 // Keeping the fallback out of line turns the main vector loop into a leaf function so
 // constants stay in vector registers without spilling across iterations.
-#define HX_FAST_VECTOR(prefix, name) \
+#define HX_FAST_CAT2(a, b) a##b
+#define HX_FAST_CAT(a, b) HX_FAST_CAT2(a, b)
+#define HX_FAST_VECTOR_IMPL(prefix, name) \
     static HX_NOINLINE void prefix##name##_tail(const float* in, float* out, size_t count) { \
         size_t i = 0; \
         for (; count - i >= HX_FAST_WIDTH; i += HX_FAST_WIDTH) { \
@@ -55,6 +57,26 @@ HX_FAST_BINARY(HX_FAST_PAIR, cogitar_fast_scalar_)
             prefix##name##_tail(in + i, out + i, count - i); \
         } \
     }
+#define HX_FAST_VECTOR(prefix, name) HX_FAST_VECTOR_IMPL(prefix, name)
+
+#define HX_FAST_VECTOR_BRANCHLESS_NAN_IMPL(prefix, name, guard_expr) \
+    static HX_NOINLINE void prefix##name##_tail(const float* in, float* out, size_t count) { \
+        for (size_t i = 0; i < count; ++i) out[i] = cogitar_fast_scalar_##name(in[i]); \
+    } \
+    void prefix##name(const float* in, float* out, size_t count) { \
+        size_t i = 0; \
+        const ff nan_v = f_from_bits(u_splat(0x7fc00000u)); \
+        for (; count - i >= HX_FAST_WIDTH; i += HX_FAST_WIDTH) { \
+            const ff x = f_load(in + i); \
+            f_store(out + i, f_select((guard_expr), eval_##name(x), nan_v)); \
+        } \
+        if (HX_EXPECT(i < count, 0)) { \
+            prefix##name##_tail(in + i, out + i, count - i); \
+        } \
+    }
+#define HX_FAST_VECTOR_BRANCHLESS_NAN(prefix, name, guard_expr) \
+    HX_FAST_VECTOR_BRANCHLESS_NAN_IMPL(prefix, name, guard_expr)
+
 #define HX_FAST_VECTOR_PAIR(prefix, name) \
     static HX_NOINLINE void prefix##name##_tail(const float* a, const float* b, float* out, \
                                                 size_t count) { \
@@ -87,8 +109,21 @@ HX_FAST_BINARY(HX_FAST_PAIR, cogitar_fast_scalar_)
             prefix##name##_tail(a + i, b + i, out + i, count - i); \
         } \
     }
-HX_FAST_UNARY(HX_FAST_VECTOR, HX_FAST_PREFIX)
+
+HX_FAST_VECTOR(HX_FAST_PREFIX, sin)
+HX_FAST_VECTOR(HX_FAST_PREFIX, cos)
+HX_FAST_VECTOR(HX_FAST_PREFIX, tan)
+HX_FAST_VECTOR_BRANCHLESS_NAN(HX_FAST_PREFIX, asin, valid_asin(x))
+HX_FAST_VECTOR_BRANCHLESS_NAN(HX_FAST_PREFIX, acos, valid_acos(x))
+HX_FAST_VECTOR_BRANCHLESS_NAN(HX_FAST_PREFIX, atan, f_eq(x, x))
+HX_FAST_VECTOR(HX_FAST_PREFIX, exp)
+HX_FAST_VECTOR(HX_FAST_PREFIX, log)
 HX_FAST_BINARY(HX_FAST_VECTOR_PAIR, HX_FAST_PREFIX)
+#undef HX_FAST_CAT2
+#undef HX_FAST_CAT
+#undef HX_FAST_VECTOR_IMPL
 #undef HX_FAST_VECTOR
+#undef HX_FAST_VECTOR_BRANCHLESS_NAN_IMPL
+#undef HX_FAST_VECTOR_BRANCHLESS_NAN
 #undef HX_FAST_VECTOR_PAIR
 #endif

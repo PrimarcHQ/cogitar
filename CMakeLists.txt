@@ -86,15 +86,15 @@ endif()
 if(WIN32)
     # MSVC /fp:precise disables contraction unless /fp:contract is also set.
     if(cogitar_native_msvc)
-        set(cogitar_fp /fp:precise)
+        set(cogitar_fp /fp:precise /DHX_FP_CONTRACT_OFF)
     else()
-        set(cogitar_fp /clang:-fno-fast-math /clang:-ffp-contract=off)
+        set(cogitar_fp /clang:-fno-fast-math /clang:-ffp-contract=off /DHX_FP_CONTRACT_OFF)
     endif()
     set(cogitar_consumer_fp
-        "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/fp:precise>"
-        "$<$<COMPILE_LANG_AND_ID:CXX,Clang>:/clang:-fno-fast-math;/clang:-ffp-contract=off>")
+        "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/fp:precise;/DHX_FP_CONTRACT_OFF>"
+        "$<$<COMPILE_LANG_AND_ID:CXX,Clang>:/clang:-fno-fast-math;/clang:-ffp-contract=off;/DHX_FP_CONTRACT_OFF>")
 else()
-    set(cogitar_fp -fno-fast-math -ffp-contract=off)
+    set(cogitar_fp -fno-fast-math -ffp-contract=off -DHX_FP_CONTRACT_OFF)
     set(cogitar_consumer_fp "$<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang,GNU>:${cogitar_fp}>")
 endif()
 if(NOT cogitar_native_msvc)
