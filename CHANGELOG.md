@@ -1,12 +1,17 @@
 # Release notes
 
-## Unreleased
+## 1.3.0
+
+### API additions
 
 - **Convex hulls:** `convex_hull_sizes` and `build_convex_hull_into` build directly
   into caller storage without heap allocation. The caller-memory pattern pairs a
   size query with a span-based builder and an `IntoError` ending in
   `scratch_exhausted` and `output_too_small`. A smaller workspace can be retried
   at the queried size without changing the vertex limit.
+
+### Speed-ups
+
 - **Polygon triangulation:** Ear clipping tracks only corners that can block a cut,
   preserving triangle order as the outline shrinks.
 - **Linear maps:** Double-precision matrix inversion shares intermediate products
@@ -19,9 +24,20 @@
   `cos` add a table-free small-angle path below pi/4. Scalar `log` uses a
   factored symmetric rational approximation with no tables and handles
   subnormals inline. These cut single-call latency while staying unfused and
-  within the 4-ULP ceiling.
-- **Tests:** the library's own tests now build without `-Wdouble-promotion`
+  within the 4-ULP ceiling. The fast f32 SIMD paths use IEEE division, and
+  NaN edge cases are pinned by tests.
+
+### Fixes
+
+- **NEON:** the bit-cast helpers are now defined before their first use, which
+  fixes the Linux arm64 and macOS builds.
+- **Warnings:** the library's own tests now build without `-Wdouble-promotion`
   warnings under GCC. The library itself is unchanged.
+
+### Documentation
+
+- The test machines are described by hardware, and the fast-path notes match
+  the new kernels.
 
 ## 1.2.0
 
