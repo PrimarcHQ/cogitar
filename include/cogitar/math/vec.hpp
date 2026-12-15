@@ -223,7 +223,7 @@ template <FloatVector V>
         const __m128 b_yzx = _mm_shuffle_ps(vb, vb, _MM_SHUFFLE(3, 0, 2, 1));
         __m128 p1 = _mm_mul_ps(va, b_yzx);
         __m128 p2 = _mm_mul_ps(a_yzx, vb);
-#if defined(__GNUC__) || defined(__clang__)
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(HX_FP_CONTRACT_OFF)
         // Keep both products rounded before subtraction even in contracting consumers.
         __asm__("" : "+x"(p1), "+x"(p2));
 #endif

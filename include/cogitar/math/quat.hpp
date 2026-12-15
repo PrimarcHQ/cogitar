@@ -51,7 +51,30 @@ struct QuatSinCosF32 {
         detail::quat_assert_unit_axis();
     }
 #endif
-    const auto sc = detail::quat_sincos_f32(angle_rad * 0.5f);
+    const f32 half_angle = angle_rad * 0.5f;
+#if defined(HX_FP_CONTRACT_OFF) && !defined(COGITAR_STRICT_OUT_OF_LINE)
+    if (HX_EXPECT(detail::abs_f32(half_angle) <= 0x1.921fb4p-1f, 1)) {
+        const f64 r = static_cast<f64>(half_angle);
+        const f64 z = r * r;
+        const f64 z2 = z * z;
+        const f64 z4 = z2 * z2;
+        const f64 sp0 = -0x1.5555555555555p-3 + 0x1.1111111111110p-7 * z;
+        const f64 sp1 = -0x1.a01a01a019938p-13 + 0x1.71de3a546095bp-19 * z;
+        const f64 sp2 = -0x1.ae645412c560cp-26 + 0x1.61217f0b800d5p-33 * z;
+        const f64 sp = (sp0 + sp1 * z2) + (sp2 + (-0x1.ab17d404de5b3p-41) * z2) * z4;
+        const f32 sine = static_cast<f32>(r * (1.0 + sp * z));
+        const f64 cp0 = -0x1.0000000000000p-1 + 0x1.5555555555551p-5 * z;
+        const f64 cp1 = -0x1.6c16c16c15d79p-10 + 0x1.a01a019de131fp-16 * z;
+        const f64 cp2 = -0x1.27e4f8e4a2e74p-22 + 0x1.1eea7f259b344p-29 * z;
+        const f64 cp = (cp0 + cp1 * z2) + (cp2 + (-0x1.8ff9d439a204ap-37) * z2) * z4;
+        const f32 cosine = static_cast<f32>(1.0 + cp * z);
+        return Quat{.x = unit_axis.x * sine,
+                    .y = unit_axis.y * sine,
+                    .z = unit_axis.z * sine,
+                    .w = cosine};
+    }
+#endif
+    const auto sc = detail::quat_sincos_f32(half_angle);
     return Quat{.x = unit_axis.x * sc.sine,
                 .y = unit_axis.y * sc.sine,
                 .z = unit_axis.z * sc.sine,
@@ -71,7 +94,7 @@ namespace detail {
 #if defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
 [[nodiscard]] HX_FORCE_INLINE __m128 quat_term(__m128 a, __m128 b) noexcept {
     __m128 product = _mm_mul_ps(a, b);
-#if defined(__GNUC__) || defined(__clang__)
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(HX_FP_CONTRACT_OFF)
     // As for matrix products, contraction in the caller must not change the rounding.
     __asm__("" : "+x"(product));
 #endif

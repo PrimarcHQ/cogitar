@@ -3,9 +3,8 @@
 #include "cogitar/base/types.hpp"
 #include "scalar_kernels.hpp"
 
-#include <cmath>
-
 #include <bit>
+#include <cmath>
 
 extern "C" {
 double hx_arm_exp(double) noexcept;
@@ -25,44 +24,28 @@ f64 canonical_nan(f64 value) noexcept {
 
 }
 
-f32 sin(f32 x) noexcept {
-    return HX_SCALAR_KERNEL(sin_f32)(x);
+namespace strict_fallback {
+
+f32 sin(f32 x) noexcept { return HX_SCALAR_KERNEL(sin_f32)(x); }
+f32 cos(f32 x) noexcept { return HX_SCALAR_KERNEL(cos_f32)(x); }
+f32 tan(f32 x) noexcept { return canonical_nan(HX_SCALAR_KERNEL(tan_f32)(x)); }
+f32 exp(f32 x) noexcept { return canonical_nan(HX_SCALAR_KERNEL(exp_f32)(x)); }
+f32 log(f32 x) noexcept { return canonical_nan(HX_SCALAR_KERNEL(log_f32)(x)); }
+f64 exp(f64 x) noexcept { return hx_arm_exp(x); }
+f64 log(f64 x) noexcept { return hx_arm_log(x); }
+
 }
 
 f64 sin(f64 x) noexcept {
     return canonical_nan(HX_SCALAR_KERNEL(sin_f64)(x));
 }
 
-f32 cos(f32 x) noexcept {
-    return HX_SCALAR_KERNEL(cos_f32)(x);
-}
-
 f64 cos(f64 x) noexcept {
     return canonical_nan(HX_SCALAR_KERNEL(cos_f64)(x));
 }
 
-f32 tan(f32 x) noexcept {
-    return canonical_nan(HX_SCALAR_KERNEL(tan_f32)(x));
-}
-
 f64 tan(f64 x) noexcept {
     return HX_SCALAR_KERNEL(tan_f64)(x);
-}
-
-f32 exp(f32 x) noexcept {
-    return canonical_nan(HX_SCALAR_KERNEL(exp_f32)(x));
-}
-
-f64 exp(f64 x) noexcept {
-    return hx_arm_exp(x);
-}
-
-f32 log(f32 x) noexcept {
-    return canonical_nan(HX_SCALAR_KERNEL(log_f32)(x));
-}
-
-f64 log(f64 x) noexcept {
-    return hx_arm_log(x);
 }
 
 Vec4 tan(Vec4 x) noexcept {
@@ -74,4 +57,3 @@ Vec2d tan(Vec2d x) noexcept {
 }
 
 }
-

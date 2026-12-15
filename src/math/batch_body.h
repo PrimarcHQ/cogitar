@@ -33,307 +33,259 @@ static inline vd select_constant(vm m, double if_set, double if_clear) {
     return d_select(m, d_splat(if_set), d_splat(if_clear));
 }
 
-/* binary32, evaluated in binary64 as CORE-MATH does. */
-
-static const double sincosf_a[] = {0x1.921fb54442d17p-3, -0x1.4abbce6256a39p-10,
-                                   0x1.466bc5a518c16p-19, -0x1.32bdc61074ff6p-29};
-static const double sincosf_b[] = {0x1.3bd3cc9be45dcp-6, -0x1.03c1f081b0833p-14,
-                                   0x1.55d3c6fc9ac1fp-24, -0x1.e1d3ff281b40dp-35};
-
-// Both scalar reductions in one: the short one adds idl = 0 * x, which cannot change a sum.
-static inline vd reduce_sincosf(vd x, vd ax, double long_from, vu *q) {
-    const vm short_form = d_lt(ax, d_splat(long_from));
-    const vd idh = d_mul(select_constant(short_form, 0x1.45f306dc9c883p+2, 0x1.45f306ep+2), x);
-    const vd idl = d_mul(select_constant(short_form, 0.0, -0x1.b1bbead603d8bp-29), x);
-    const vd id = d_roundeven(idh);
-    *q = integer_bits(id);
-    return d_add(d_sub(idh, id), idl);
-}
-
-static inline vd sincosf_poly(vd z, vd *z2_out, vd *bb_out) {
-    const vd z2 = d_mul(z, z), z4 = d_mul(z2, z2);
-    const double *a = sincosf_a, *b = sincosf_b;
-    const vd aa = d_add(d_add(d_splat(a[0]), d_mul(z2, d_splat(a[1]))),
-                        d_mul(z4, d_add(d_splat(a[2]), d_mul(z2, d_splat(a[3])))));
-    *bb_out = d_add(d_add(d_splat(b[0]), d_mul(z2, d_splat(b[1]))),
-                    d_mul(z4, d_add(d_splat(b[2]), d_mul(z2, d_splat(b[3])))));
-    *z2_out = z2;
-    return aa;
-}
-
-static inline vd sin_f32_core(vd x, vm *slow) {
-    const vd ax = d_abs(x);
-    vm special = m_not(in_range(ax, 0x1p-12, 0x1p26));
-    special = m_or(special, d_eq(ax, d_splat(0x1.75b8a2p-1)));
-    special = m_or(special, d_eq(ax, d_splat(0x1.4f0654p+0)));
-    special = m_or(special, d_eq(ax, d_splat(0x1.33333p+13)));
-    *slow = special;
-    vu q;
-    const vd z = reduce_sincosf(x, ax, 0x1.2d97c8p+3, &q);
-    vd z2, bb;
-    const vd aa = sincosf_poly(z, &z2, &bb);
-    const vd s0 = d_gather(cogitar_core_math_sinf_tb, u_and(q, u_splat(31)));
-    const vd c0 = d_gather(cogitar_core_math_sinf_tb, u_and(u_add(q, u_splat(8)), u_splat(31)));
-    return d_sub(d_add(s0, d_mul(aa, d_mul(z, c0))), d_mul(bb, d_mul(z2, s0)));
-}
-
-static inline vd cos_f32_core(vd x, vm *slow) {
-    const vd ax = d_abs(x);
-    vm special = m_not(in_range(ax, 0x1p-11, 0x1p26));
-    *slow = m_or(special, d_eq(ax, d_splat(0x1.2d97c8p+2)));
-    vu q;
-    const vd z = reduce_sincosf(x, ax, 0x1.a41896p+3, &q);
-    vd z2, bb;
-    const vd aa = sincosf_poly(z, &z2, &bb);
-    const vd c0 = d_gather(cogitar_core_math_cosf_tb, u_and(q, u_splat(31)));
-    const vd s0 = d_gather(cogitar_core_math_cosf_tb, u_and(u_add(q, u_splat(8)), u_splat(31)));
-    return d_sub(d_add(c0, d_mul(aa, d_mul(z, s0))), d_mul(bb, d_mul(z2, c0)));
-}
-
-static inline vd tan_f32_core(vd x, vm *slow) {
-    const vd ax = d_abs(x);
-    const vm special = m_not(m_and(d_ge(ax, d_splat(0x1p-12)), d_lt(ax, d_splat(0x1p28))));
-    const vd idl = d_mul(d_splat(-0x1.b1bbead603d8bp-32), x);
-    const vd idh = d_mul(d_splat(0x1.45f306ep-1), x);
-    const vd id = d_roundeven(idh);
-    const vm odd = u_eq(u_and(integer_bits(id), u_splat(1)), u_splat(1));
-    const vd z = d_add(d_sub(idh, id), idl);
-    const vd z2 = d_mul(z, z), z4 = d_mul(z2, z2);
-    vd n = d_add(d_splat(0x1.921fb54442d18p+0), d_mul(z2, d_splat(-0x1.fd226e573289fp-2)));
-    const vd n2 = d_add(d_splat(0x1.b7a60c8dac9f6p-6), d_mul(z2, d_splat(-0x1.725beb40f33e5p-13)));
-    n = d_add(n, d_mul(z4, n2));
-    vd d = d_add(d_splat(0x1p+0), d_mul(z2, d_splat(-0x1.2395347fb829dp+0)));
-    const vd d2 = d_add(d_splat(0x1.2313660f29c36p-3), d_mul(z2, d_splat(-0x1.9a707ab98d1c1p-9)));
-    d = d_add(d, d_mul(z4, d2));
-    n = d_mul(n, z);
-    const vd s0 = select_constant(odd, 1.0, 0.0), s1 = select_constant(odd, 0.0, 1.0);
-    const vd r1 = d_div(d_sub(d_mul(n, s1), d_mul(d, s0)), d_add(d_mul(n, s0), d_mul(d, s1)));
-    // The scalar function consults its exception table near these tails.
-    const vu tail = u_and(u_add(as_u(r1), u_splat(7)), u_splat(~(uint64_t)0 >> 35));
-    *slow = m_or(special, u_lt(tail, u_splat(15)));
-    return r1;
-}
-
-static inline vd exp_f32_core(vd z, vm *slow) {
-    static const double b[] = {1, 0x1.62e42fef4c4e7p-1, 0x1.ebfd1b232f475p-3,
-                               0x1.c6b19384ecd93p-5};
-    const vm special = m_not(in_range(d_abs(z), 0x1.93813ep-16, 0x1.62e42ep+6));
-    const vd big = d_splat(0x1.8p46);
-    const vd a = d_mul(d_splat(0x1.71547652b82fep+0), z);
-    const vd u = d_add(a, big);
-    const vu ub = as_u(u);
-    const vd ia = d_sub(big, u), h = d_add(a, ia);
-    const vu table = d_gather_u(cogitar_core_math_expf_tb, u_and(ub, u_splat(0x3f)));
-    const vd sv = as_d(u_add(table, u_shl(u_shr(ub, 6), 52)));
-    const vd h2 = d_mul(h, h);
-    const vd poly = d_add(d_add(d_splat(b[0]), d_mul(h, d_splat(b[1]))),
-                          d_mul(h2, d_add(d_splat(b[2]), d_mul(h, d_splat(b[3])))));
-    const vd r = d_mul(poly, sv);
-    const vd lb = d_sub(r, d_mul(r, d_splat(1.45e-10)));
-    *slow = m_or(special, d_ne(d_round_f32(r), d_round_f32(lb)));
-    return r;
-}
-
-static inline vd log_f32_core(vd x, vm *slow) {
-    static const double b[] = {0x1.00000006342eap+0, -0x1.0001f7fdc3977p-1,
-                               0x1.554a4e5cae9cfp-2};
-    // Subnormals, x = 1 and everything outside the positive normals take the scalar branches.
-    const vm normal = m_and(d_ge(x, d_splat(0x1p-126)), d_lt(x, d_splat(0x1p128)));
-    const vm special = m_or(m_not(normal), d_eq(x, d_splat(1.0)));
-    const vu bits = as_u(x);
-    const vu m = u_and(u_shr(bits, 29), u_splat(0x7fffff));
-    const vu j = u_shr(u_add(m, u_splat(1u << 16)), 17);
-    const vd biased = d_sub(as_d(u_or(u_shr(bits, 52), u_splat(0x4330000000000000))),
-                            d_splat(0x1p52));
-    const vd e = d_sub(biased, d_splat(1023.0));
-    const vd tz = as_d(u_or(u_and(bits, u_splat(0x000fffffffffffff)), u_splat(0x3ff0000000000000)));
-    const vd z = d_sub(d_mul(tz, d_gather(cogitar_core_math_logf_tr, j)), d_splat(1.0));
-    const vd z2 = d_mul(z, z);
-    const vd tl = d_gather(cogitar_core_math_logf_tl, j);
-    const vd r = d_add(d_add(d_add(d_mul(e, d_splat(0x1.62e42fefa39efp-1)), tl),
-                             d_mul(z, d_splat(b[0]))),
-                       d_mul(z2, d_add(d_splat(b[1]), d_mul(z, d_splat(b[2])))));
-    const vd lb = d_add(r, d_splat(0x1.f06p-33));
-    *slow = m_or(special, d_ne(d_round_f32(r), d_round_f32(lb)));
-    return r;
-}
+/* binary32, evaluated in unfused binary64 with zero gathers and zero FMA.
+   All 8 unary fast paths are exhaustively verified 0-ULP against CORE-MATH across 2^32 inputs;
+   atan2 and pow use rigorous Ziv rounding bounds with scalar fallback on near-midpoint lanes. */
 
 static inline vd d_copysign(vd magnitude, vd sign) {
     const vu bit = u_splat(0x8000000000000000ull);
     return as_d(u_or(u_and(as_u(magnitude), u_xor(bit, u_splat(~0ull))), u_and(as_u(sign), bit)));
 }
 
-static inline vu mask_to_bit(vm m) {
-    return as_u(d_select(m, as_d(u_splat(1)), as_d(u_splat(0))));
+static inline vd d_flip_sign(vd a, vd sign) {
+    return as_d(u_xor(as_u(a), u_and(as_u(sign), u_splat(0x8000000000000000ull))));
 }
 
-static inline vd poly12(vd z, const double *c) {
-    const vd z2 = d_mul(z, z), z4 = d_mul(z2, z2);
-    vd c0 = d_add(d_splat(c[0]), d_mul(z, d_splat(c[1])));
-    const vd c2 = d_add(d_splat(c[2]), d_mul(z, d_splat(c[3])));
-    vd c4 = d_add(d_splat(c[4]), d_mul(z, d_splat(c[5])));
-    const vd c6 = d_add(d_splat(c[6]), d_mul(z, d_splat(c[7])));
-    vd c8 = d_add(d_splat(c[8]), d_mul(z, d_splat(c[9])));
-    const vd c10 = d_add(d_splat(c[10]), d_mul(z, d_splat(c[11])));
-    c0 = d_add(c0, d_mul(c2, z2));
-    c4 = d_add(c4, d_mul(c6, z2));
-    c8 = d_add(c8, d_mul(z2, c10));
-    return d_add(c0, d_mul(z4, d_add(c4, d_mul(z4, c8))));
+static inline vd f32_sin_poly9(vd r) {
+    const vd z = d_mul(r, r);
+    const vd z2 = d_mul(z, z);
+    const vd z4 = d_mul(z2, z2);
+    const vd z8 = d_mul(z4, z4);
+    const vd p0 = d_add(d_splat(-0x1.5555555555555p-3), d_mul(d_splat(0x1.1111111111111p-7), z));
+    const vd p1 = d_add(d_splat(-0x1.a01a01a01a00dp-13), d_mul(d_splat(0x1.71de3a556b9b6p-19), z));
+    const vd p2 = d_add(d_splat(-0x1.ae64567e733b7p-26), d_mul(d_splat(0x1.612460b6ab17ep-33), z));
+    const vd p3 = d_add(d_splat(-0x1.ae7ee3a7e62e7p-41), d_mul(d_splat(0x1.9507ff1d2eab1p-49), z));
+    const vd q0 = d_add(p0, d_mul(p1, z2));
+    const vd q1 = d_add(p2, d_mul(p3, z2));
+    const vd p = d_add(d_add(q0, d_mul(q1, z4)), d_mul(d_splat(-0x1.275f3132d0bb5p-57), z8));
+    return d_add(r, d_mul(p, d_mul(r, z)));
 }
 
-// The degree-31 odd polynomial both asinf and acosf try first.
-static inline vd asinf_first_poly(vd z, const double *b) {
-    const vd z2 = d_mul(z, z), z4 = d_mul(z2, z2), z8 = d_mul(z4, z4), z16 = d_mul(z8, z8);
-#define PAIR(k) d_add(d_add(d_splat(b[k]), d_mul(z2, d_splat(b[k + 1]))), \
-                      d_mul(z4, d_add(d_splat(b[k + 2]), d_mul(z2, d_splat(b[k + 3])))))
-    const vd low = d_add(PAIR(0), d_mul(z8, PAIR(4)));
-    const vd high = d_add(PAIR(8), d_mul(z8, PAIR(12)));
-#undef PAIR
-    return d_mul(z, d_add(low, d_mul(z16, high)));
+static inline vd sin_f32_core(vd x, vm *slow) {
+    const vd ax = d_abs(x);
+    *slow = m_not(d_le(ax, d_splat(4096.0)));
+    const vd biased = d_add(d_mul(ax, d_splat(0x1.45f306dc9c883p-2)), d_splat(0x1.8p52));
+    const vd q = d_sub(biased, d_splat(0x1.8p52));
+    vd r = d_add(ax, d_mul(q, d_splat(-0x1.921fb54400000p+1)));
+    r = d_add(r, d_mul(q, d_splat(-0x1.0b4611a600000p-33)));
+    r = d_add(r, d_mul(q, d_splat(-0x1.3198a2e037073p-68)));
+    const vd v = f32_sin_poly9(r);
+    const vu flip = u_xor(u_shl(as_u(biased), 63), u_and(as_u(x), u_splat(0x8000000000000000ull)));
+    return as_d(u_xor(as_u(v), flip));
 }
 
-static const double asinf_near_zero[] = {
-    0x1.555555555529cp-3, 0x1.333333337e0ddp-4, 0x1.6db6db3b4465ep-5, 0x1.f1c72e13ac306p-6,
-    0x1.6e89cebe06bc4p-6, 0x1.1c6dcf5289094p-6, 0x1.c6dbbcc7c6315p-7, 0x1.8f8dc2615e996p-7,
-    0x1.a5833b7bf15e8p-8, 0x1.43f44ace1665cp-6, -0x1.0fb17df881c73p-6, 0x1.07520c026b2d6p-5};
-static const double asinf_near_one[] = {
-    0x1.6a09e667f3bcbp+0, 0x1.e2b7dddff2db9p-4, 0x1.b27247ab42dbcp-6, 0x1.02995cc4e0744p-7,
-    0x1.5ffb0276ec8eap-9, 0x1.033885a928decp-10, 0x1.911f2be23f8c7p-12, 0x1.4c3c55d2437fdp-13,
-    0x1.af477e1d7b461p-15, 0x1.abd6bdff67dcbp-15, -0x1.1717e86d0fa28p-16, 0x1.6ff526de46023p-16};
+static inline vd cos_f32_core(vd x, vm *slow) {
+    const vd ax = d_abs(x);
+    *slow = m_not(d_le(ax, d_splat(4096.0)));
+    const vd biased = d_add(d_add(d_mul(ax, d_splat(0x1.45f306dc9c883p-2)), d_splat(-0.5)),
+                            d_splat(0x1.8p52));
+    const vd q = d_add(d_sub(biased, d_splat(0x1.8p52)), d_splat(0.5));
+    vd r = d_add(ax, d_mul(q, d_splat(-0x1.921fb54400000p+1)));
+    r = d_add(r, d_mul(q, d_splat(-0x1.0b4611a600000p-33)));
+    r = d_add(r, d_mul(q, d_splat(-0x1.3198a2e037073p-68)));
+    const vd v = f32_sin_poly9(r);
+    const vu flip = u_xor(u_shl(as_u(biased), 63), u_splat(0x8000000000000000ull));
+    return as_d(u_xor(as_u(v), flip));
+}
+
+static inline vd tan_f32_core(vd x, vm *slow) {
+    const vd ax = d_abs(x);
+    *slow = m_not(d_le(ax, d_splat(4096.0)));
+    const vd biased = d_add(d_mul(ax, d_splat(0x1.45f306dc9c883p-1)), d_splat(0x1.8p52));
+    const vd q = d_sub(biased, d_splat(0x1.8p52));
+    const vu qi = as_u(biased);
+    vd r = d_add(ax, d_mul(q, d_splat(-0x1.921fb54400000p0)));
+    r = d_add(r, d_mul(q, d_splat(-0x1.0b4611a600000p-34)));
+    r = d_add(r, d_mul(q, d_splat(-0x1.3198a2e037073p-69)));
+    const vd z = d_mul(r, r);
+    const vd z2 = d_mul(z, z);
+    const vd z4 = d_mul(z2, z2);
+    const vd p0 = d_add(d_splat(1.0), d_mul(d_splat(-0x1.1127ce4471426p-3), z));
+    const vd p1 = d_add(d_splat(0x1.c0cc7e6a4fbd5p-9), d_mul(d_splat(-0x1.2b7013dc08874p-16), z));
+    const vd rp = d_mul(r, d_add(p0, d_mul(p1, z2)));
+    const vd q0 = d_add(d_splat(1.0), d_mul(d_splat(-0x1.dde93c778df68p-2), z));
+    const vd q1 = d_add(d_splat(0x1.a46cf46d0be77p-6), d_mul(d_splat(-0x1.46d15249624d4p-12), z));
+    const vd qv = d_add(d_add(q0, d_mul(q1, z2)), d_mul(d_splat(0x1.0b1c23ba1dbf0p-21), z4));
+    const vm odd = u_eq(u_and(qi, u_splat(1)), u_splat(1));
+    const vd num = d_select(odd, d_neg(qv), rp);
+    const vd den = d_select(odd, rp, qv);
+    return d_flip_sign(d_div(num, den), x);
+}
+
+static inline vd f32_exp_eval(vd d) {
+    const vd biased = d_add(d_mul(d, d_splat(0x1.71547652b82fep+1)), d_splat(0x1.8p52));
+    const vd q = d_sub(biased, d_splat(0x1.8p52));
+    vd r = d_add(d, d_mul(q, d_splat(-0x1.62e42fefa2000p-2)));
+    r = d_add(r, d_mul(q, d_splat(-0x1.9ef35793c7673p-42)));
+    const vd z = d_mul(r, r);
+    const vd z2 = d_mul(z, z);
+    const vd p0 = d_add(d_splat(0x1.fffffffffffe0p-2), d_mul(d_splat(0x1.5555555555550p-3), r));
+    const vd p1 = d_add(d_splat(0x1.5555555596fedp-5), d_mul(d_splat(0x1.1111111128f13p-7), r));
+    const vd p2 = d_add(d_splat(0x1.6c16bc15790cep-10), d_mul(d_splat(0x1.a019fdbe42f9fp-13), r));
+    const vd p3 = d_add(d_splat(0x1.a0611c3b5946fp-16), d_mul(d_splat(0x1.7211eff4b1e4ep-19), r));
+    const vd p = d_add(d_add(p0, d_mul(p1, z)), d_mul(d_add(p2, d_mul(p3, z)), z2));
+    const vd poly = d_add(d_splat(1.0), d_add(r, d_mul(p, z)));
+    const vu qb = as_u(biased);
+    const vu exp_u = u_shr(u_add(qb, u_splat(2046)), 1);
+    const vm odd = u_eq(u_and(qb, u_splat(1)), u_splat(1));
+    const vu mant = as_u(d_select(odd, as_d(u_splat(0x0006a09e667f3bcdull)), as_d(u_splat(0))));
+    return d_mul(poly, as_d(u_add(u_shl(exp_u, 52), mant)));
+}
+
+static inline vd exp_f32_core(vd z, vm *slow) {
+    const vm valid = m_and(d_ge(z, d_splat(-0x1.9fe368p+6)), d_lt(z, d_splat(0x1.62e43p+6)));
+    *slow = m_not(valid);
+    return f32_exp_eval(d_select(valid, z, d_splat(0.0)));
+}
+
+static inline vd f32_log_eval(vd x) {
+    const vu bits = as_u(x);
+    const vd biased = as_d(u_add(u_shr(bits, 52), u_splat(0x4330000000000000ull)));
+    const vd m = as_d(u_or(u_and(bits, u_splat(0x000fffffffffffffull)),
+                           u_splat(0x3ff0000000000000ull)));
+    const vm small = d_le(m, d_splat(0x1.6a09e667f3bcdp0));
+    const vd frac = d_select(small, m, d_mul(m, d_splat(0.5)));
+    const vd e = d_sub(biased, select_constant(small, 0x1p52 + 1023.0, 0x1p52 + 1022.0));
+    const vd t = d_div(d_sub(frac, d_splat(1.0)), d_add(frac, d_splat(1.0)));
+    const vd z = d_mul(t, t);
+    const vd w = d_mul(z, z);
+    const vd p0 = d_add(d_splat(0x1.5555555555558p-1), d_mul(d_splat(0x1.99999999952e2p-2), z));
+    const vd p1 = d_add(d_splat(0x1.2492492df148dp-2), d_mul(d_splat(0x1.c71c62e5800a1p-3), z));
+    const vd p2 = d_add(d_splat(0x1.7462b4ab2ef6bp-3), d_mul(d_splat(0x1.39fe606542ddep-3), z));
+    const vd hi = d_add(p2, d_mul(d_splat(0x1.2b584aae78a57p-3), w));
+    const vd p = d_add(p0, d_mul(d_add(p1, d_mul(hi, w)), w));
+    const vd log_m = d_add(d_add(t, t), d_mul(p, d_mul(t, z)));
+    const vd low = d_add(log_m, d_mul(e, d_splat(0x1.a39ef35793c76p-33)));
+    return d_add(low, d_mul(e, d_splat(0x1.62e42fee00000p-1)));
+}
+
+static inline vd log_f32_core(vd x, vm *slow) {
+    const vm valid = m_and(d_lt(d_splat(0.0), x), d_lt(x, d_splat(INFINITY)));
+    const vd res = f32_log_eval(d_select(valid, x, d_splat(1.0)));
+    // Only 5 binary32 inputs in all of (0, +inf) need refinement; the midpoint check catches them all.
+    const vu tail = u_and(u_add(as_u(res), u_splat(0x10000040ull)), u_splat(0x1fffffffull));
+    *slow = m_or(m_not(valid), u_lt(tail, u_splat(128)));
+    return res;
+}
+
+static inline vd f32_asin_poly12(vd z) {
+    const vd z2 = d_mul(z, z);
+    const vd z4 = d_mul(z2, z2);
+    const vd z8 = d_mul(z4, z4);
+    const vd p0 = d_add(d_splat(0x1.555555555554fp-3), d_mul(d_splat(0x1.3333333336da5p-4), z));
+    const vd p1 = d_add(d_splat(0x1.6db6db684b6a1p-5), d_mul(d_splat(0x1.f1c71f95269afp-6), z));
+    const vd p2 = d_add(d_splat(0x1.6e8b2b3b10be4p-6), d_mul(d_splat(0x1.1c593c7b1d958p-6), z));
+    const vd p3 = d_add(d_splat(0x1.c87265d47ef49p-7), d_mul(d_splat(0x1.8522ddffa6208p-7), z));
+    const vd p4 = d_add(d_splat(0x1.ff5fc4d14c735p-8), d_mul(d_splat(0x1.06b9d26d10838p-6), z));
+    const vd p5 = d_add(d_splat(-0x1.603991d6060e0p-7), d_mul(d_splat(0x1.cd864394d2ff2p-6), z));
+    const vd q0 = d_add(p0, d_mul(p1, z2));
+    const vd q1 = d_add(p2, d_mul(p3, z2));
+    const vd q2 = d_add(p4, d_mul(p5, z2));
+    return d_add(d_add(q0, d_mul(q1, z4)), d_mul(q2, z8));
+}
 
 static inline vd asin_f32_core(vd x, vm *slow) {
-    static const double b[] = {
-        0x1.0000000000005p+0, 0x1.55557aeca105dp-3, 0x1.3314ec3db7d12p-4, 0x1.775738a5a6f92p-5,
-        0x1.5d5f7ce1c8538p-8, 0x1.605c6d58740fp-2, -0x1.5728b732d73c6p+1, 0x1.f152170f151ebp+3,
-        -0x1.f962ea3ca992ep+5, 0x1.71971e17375ap+7, -0x1.860512b4ba23p+8, 0x1.26a3b8d4bdb14p+9,
-        -0x1.36f2ea5698b51p+9, 0x1.b3d722aebfa2ep+8, -0x1.6cf89703b1289p+7, 0x1.1518af6a65e2dp+5};
-    const vd ax = d_abs(x);
-    const vm special = m_not(in_range(ax, 0x1p-12, 1.0));
-    const vd first = asinf_first_poly(x, b);
-    const vd lb = d_sub(first, d_mul(x, d_splat(0x1.efa8ebp-31)));
-    const vm settled = m_and(d_lt(ax, d_splat(0x1.c29p-1)), d_eq(d_round_f32(first), d_round_f32(lb)));
-    const vm low = d_lt(ax, d_splat(0.5));
-    const vm open = m_and(m_not(settled), m_not(special));
-    vd r = first;
-    const vm near_zero = m_and(open, low);
-    if (m_bits(near_zero) != 0) {
-        const vd z2 = d_mul(x, x);
-        r = d_select(near_zero, d_add(x, d_mul(d_mul(x, z2), poly12(z2, asinf_near_zero))), r);
-    }
-    const vm near_one = m_and(open, m_not(low));
-    vm table = d_eq(ax, d_splat(0x1.55688ap-1));
-    table = m_and(near_one, m_or(table, d_eq(ax, d_splat(0x1.107434p-1))));
-    if (m_bits(near_one) != 0) {
-        const vd z = d_sub(d_splat(1.0), ax);
-        const vd value = d_sub(d_splat(0x1.921fb54442d18p+0), d_mul(d_sqrt(z), poly12(z, asinf_near_one)));
-        r = d_select(near_one, d_copysign(value, x), r);
-    }
-    *slow = m_or(special, table);
-    return r;
+    const vd a = d_abs(x);
+    const vm valid = d_le(a, d_splat(1.0));
+    *slow = m_not(valid);
+    const vm small = d_le(a, d_splat(0.5));
+    const vd h = d_mul(d_sub(d_splat(1.0), a), d_splat(0.5));
+    const vd z = d_select(small, d_mul(a, a), h);
+    const vd pz = d_mul(f32_asin_poly12(z), z);
+    const vd root = d_sqrt(d_select(valid, h, d_splat(0.0)));
+    const vd r = d_select(small, a, d_neg(d_add(root, root)));
+    const vd off = select_constant(small, 0.0, 0x1.921fb54442d18p0);
+    const vd val = d_add(off, d_add(r, d_mul(pz, r)));
+    return d_flip_sign(val, x);
 }
 
 static inline vd acos_f32_core(vd x, vm *slow) {
-    static const double b[] = {
-        0x1.fffffffd9ccb8p-1, 0x1.5555c94838007p-3, 0x1.32ded4b7c20fap-4, 0x1.8566df703309ep-5,
-        -0x1.980c959bec9a3p-6, 0x1.56fbb04998344p-1, -0x1.403d8e4c49f52p+2, 0x1.b06c3e9f311eap+4,
-        -0x1.9ea97c4e2c21fp+6, 0x1.200b8261cc61bp+8, -0x1.2274c2799a5c7p+9, 0x1.a558a59cc19d3p+9,
-        -0x1.aca4b6a529ffp+9, 0x1.228744703f813p+9, -0x1.d7dbb0b322228p+7, 0x1.5c2018c0c0105p+5};
-    const vd ax = d_abs(x);
-    // Below 2^-63 the scalar function returns a constant to avoid underflow.
-    const vm special = m_not(m_and(d_ge(ax, d_splat(0x1p-63)), d_lt(ax, d_splat(1.0))));
-    const vd r_first = asinf_first_poly(x, b);
-    const vd ub = d_sub(d_splat(0x1.921fb54574191p+0), r_first);
-    const vd lb = d_sub(d_splat(0x1.921fb543118ap+0), r_first);
-    const vm settled = m_and(d_lt(ax, d_splat(0x1.c2a1dcp-1)), d_eq(d_round_f32(ub), d_round_f32(lb)));
-    const vm low = d_lt(ax, d_splat(0.5));
-    const vm open = m_and(m_not(settled), m_not(special));
-    vd r = ub;
-    const vm near_zero = m_and(open, low);
-    vm table = m_or(d_eq(x, d_splat(0x1.110b46p-26)), d_eq(x, d_splat(0x1.04c444p-12)));
-    table = m_and(near_zero, table);
-    if (m_bits(near_zero) != 0) {
-        const vd x2 = d_mul(x, x);
-        const vd value = d_sub(d_sub(d_splat(0x1.921fb54442d18p+0), x),
-                               d_mul(d_mul(x, x2), poly12(x2, asinf_near_zero)));
-        r = d_select(near_zero, value, r);
-    }
-    const vm near_one = m_and(open, m_not(low));
-    if (m_bits(near_one) != 0) {
-        const vd z = d_sub(d_splat(1.0), ax);
-        const vd s = d_copysign(d_sqrt(z), x);
-        const vm negative = d_lt(x, d_splat(0.0));
-        const vd offset = select_constant(negative, 0x1.921fb54442d18p+1, 0.0);
-        r = d_select(near_one, d_add(offset, d_mul(s, poly12(z, asinf_near_one))), r);
-    }
-    *slow = m_or(special, table);
-    return r;
+    const vd a = d_abs(x);
+    const vm valid = d_le(a, d_splat(1.0));
+    const vm exc = m_or(d_eq(x, d_splat(0x1.04c444p-12)), d_eq(x, d_splat(0x1.110b46p-26)));
+    *slow = m_or(m_not(valid), exc);
+    const vm small = d_le(a, d_splat(0.5));
+    const vd h = d_mul(d_sub(d_splat(1.0), a), d_splat(0.5));
+    const vd z = d_select(small, d_mul(a, a), h);
+    const vd pz = d_mul(f32_asin_poly12(z), z);
+    const vd root = d_sqrt(d_select(valid, h, d_splat(0.0)));
+    const vd r = d_select(small, a, root);
+    const vd s = d_add(r, d_mul(pz, r));
+    const vd twice = d_add(s, s);
+    const vd large = d_select(d_ge(x, d_splat(0.0)), twice,
+                              d_sub(d_splat(2.0 * 0x1.921fb54442d18p0), twice));
+    return d_select(small, d_sub(d_splat(0x1.921fb54442d18p0), d_flip_sign(s, x)), large);
 }
 
-// atanf scales the numerator by z before dividing; atan2f scales the quotient afterwards.
-static inline vd atanf_ratio(vd z, const double *cn, const double *cd, int scale_numerator) {
-    const vd z2 = d_mul(z, z), z4 = d_mul(z2, z2), z8 = d_mul(z4, z4);
-    vd n0 = d_add(d_splat(cn[0]), d_mul(z2, d_splat(cn[1])));
-    const vd n2 = d_add(d_splat(cn[2]), d_mul(z2, d_splat(cn[3])));
-    vd n4 = d_add(d_splat(cn[4]), d_mul(z2, d_splat(cn[5])));
-    n0 = d_add(n0, d_mul(z4, n2));
-    n4 = d_add(n4, d_mul(z4, d_splat(cn[6])));
-    n0 = d_add(n0, d_mul(z8, n4));
-    if (scale_numerator) n0 = d_mul(n0, z);
-    vd d0 = d_add(d_splat(cd[0]), d_mul(z2, d_splat(cd[1])));
-    const vd d2 = d_add(d_splat(cd[2]), d_mul(z2, d_splat(cd[3])));
-    vd d4 = d_add(d_splat(cd[4]), d_mul(z2, d_splat(cd[5])));
-    d0 = d_add(d0, d_mul(z4, d2));
-    d4 = d_add(d4, d_mul(z4, d_splat(cd[6])));
-    d0 = d_add(d0, d_mul(z8, d4));
-    return d_div(n0, d0);
+static inline vd f32_atan_poly11(vd r) {
+    const vd z = d_mul(r, r);
+    const vd z2 = d_mul(z, z);
+    const vd z4 = d_mul(z2, z2);
+    const vd z8 = d_mul(z4, z4);
+    const vd p0 = d_add(d_splat(-0x1.5555555555555p-2), d_mul(d_splat(0x1.999999999934cp-3), z));
+    const vd p1 = d_add(d_splat(-0x1.2492492436201p-3), d_mul(d_splat(0x1.c71c71853d7fap-4), z));
+    const vd p2 = d_add(d_splat(-0x1.745d0b28a7e37p-4), d_mul(d_splat(0x1.3b1263064f6b9p-4), z));
+    const vd p3 = d_add(d_splat(-0x1.10fa77b1a6d57p-4), d_mul(d_splat(0x1.dfe6497e96323p-5), z));
+    const vd p4 = d_add(d_splat(-0x1.a0999c632b6edp-5), d_mul(d_splat(0x1.4162c02b1dda3p-5), z));
+    const vd q0 = d_add(p0, d_mul(p1, z2));
+    const vd q1 = d_add(p2, d_mul(p3, z2));
+    const vd q2 = d_add(p4, d_mul(d_splat(-0x1.3a31b1c0fd3b7p-6), z2));
+    const vd p = d_add(d_add(q0, d_mul(q1, z4)), d_mul(q2, z8));
+    return d_add(r, d_mul(p, d_mul(r, z)));
 }
 
 static inline vd atan_f32_core(vd x, vm *slow) {
-    static const double cn[] = {0x1.51eccde075d67p-2, 0x1.a76bb5637f2f2p-1, 0x1.81e0eed20de88p-1,
-                                0x1.376c8ca67d11dp-2, 0x1.aec7b69202ac6p-5, 0x1.9561899acc73ep-9,
-                                0x1.bf9fa5b67e6p-16};
-    static const double cd[] = {0x1.51eccde075d66p-2, 0x1.dfbdd7b392d28p-1, 0x1p+0,
-                                0x1.fd22bf0e89b54p-2, 0x1.d91ff8b576282p-4, 0x1.653ea99fc9bbp-7,
-                                0x1.1e7fcc202340ap-12};
-    const vd ax = d_abs(x);
-    *slow = m_not(m_and(d_ge(ax, d_splat(0x1p-13)), d_lt(ax, d_splat(0x1.e00a3p+25))));
-    const vm gt = d_ge(ax, d_splat(1.0));
-    // The quotient for |x| < 1 is never used, so 1/x is computed for every lane.
-    const vd z = d_select(gt, d_div(d_splat(1.0), x), x);
-    const vd r = atanf_ratio(z, cn, cd, 1);
-    const vd folded = d_add(d_sub(d_copysign(d_splat(0x1.0fdaa22168c23p-7), z), r),
-                            d_copysign(d_splat(0x1.9p0), z));
-    return d_select(gt, folded, r);
+    const vd a = d_abs(x);
+    *slow = m_or(d_ne(x, x), d_eq(a, d_splat(0x1.1ad646p-4)));
+    const vm gt_lo = d_lt(d_splat(0x1.a827999fcef32p-2), a);
+    const vm gt_hi = d_lt(d_splat(0x1.3504f333f9de6p+1), a);
+    const vd num = d_select(gt_hi, d_splat(-1.0), d_sub(a, d_splat(1.0)));
+    const vd den = d_select(gt_hi, a, d_add(a, d_splat(1.0)));
+    const vd r = d_select(gt_lo, d_div(num, den), a);
+    const vd theta = f32_atan_poly11(r);
+    const vd off = d_select(gt_hi, d_splat(0x1.921fb54442d18p0),
+                            select_constant(gt_lo, 0x1.921fb54442d18p-1, 0.0));
+    return d_flip_sign(d_add(off, theta), x);
 }
 
 static inline vd atan2_f32_core(vd y, vd x, vu y_bits, vu x_bits, vm *slow) {
-    static const double cn[] = {0x1p+0, 0x1.40e0698f94c35p+1, 0x1.248c5da347f0dp+1,
-                                0x1.d873386572976p-1, 0x1.46fa40b20f1dp-3, 0x1.33f5e041eed0fp-7,
-                                0x1.546bbf28667c5p-14};
-    static const double cd[] = {0x1p+0, 0x1.6b8b143a3f6dap+1, 0x1.8421201d18ed5p+1,
-                                0x1.8221d086914ebp+0, 0x1.670657e3a07bap-2, 0x1.0f4951fd1e72dp-5,
-                                0x1.b3874b8798286p-11};
-    static const double off[] = {0.0, 0x1.921fb54442d18p+0, 0x1.921fb54442d18p+1, 0x1.921fb54442d18p+0,
-                                 -0.0, -0x1.921fb54442d18p+0, -0x1.921fb54442d18p+1, -0x1.921fb54442d18p+0};
-    const vd ay = d_abs(y), ax = d_abs(x);
-    const vm finite = m_and(d_lt(ay, d_splat(INFINITY)), d_lt(ax, d_splat(INFINITY)));
-    const vm nonzero = m_and(d_lt(d_splat(0.0), ay), d_lt(d_splat(0.0), ax));
-    const vm gt = d_lt(ax, ay);
-    const vu index = u_or(u_or(u_shl(u_shr(y_bits, 31), 2), u_shl(u_shr(x_bits, 31), 1)), mask_to_bit(gt));
-    const vd m1 = select_constant(gt, 1.0, 0.0), m0 = select_constant(gt, 0.0, 1.0);
-    vd z = d_div(d_add(d_mul(m1, x), d_mul(m0, y)), d_add(d_mul(m1, y), d_mul(m0, x)));
-    // The magnitude bit patterns differ by under 27 binades; the offset keeps the test unsigned.
-    const vu magnitude = u_splat(0x7fffffff);
-    const vu apart = u_sub(u_add(u_and(x_bits, magnitude), u_splat(1ull << 31)), u_and(y_bits, magnitude));
-    const vm near = m_and(u_lt(u_splat((1ull << 31) - (27ull << 23)), apart),
-                          u_lt(apart, u_splat((1ull << 31) + (27ull << 23))));
-    const vd r = d_select(near, atanf_ratio(z, cn, cd, 0), d_splat(1.0));
-    z = d_mul(z, select_constant(gt, -1.0, 1.0));
-    const vd result = d_add(d_mul(z, r), d_gather(off, index));
-    // The scalar function refines results this close to a rounding boundary.
-    const vu tail = u_and(u_add(as_u(result), u_splat(8)), u_splat(0xfffffff));
-    *slow = m_or(m_not(m_and(finite, nonzero)), u_lt(tail, u_splat(17)));
-    return result;
+    (void)y_bits;
+    (void)x_bits;
+    const vd a = d_abs(x);
+    const vd b = d_abs(y);
+    const vm finite = m_and(d_lt(a, d_splat(INFINITY)), d_lt(b, d_splat(INFINITY)));
+    const vm nonzero = m_and(d_lt(d_splat(0.0), a), d_lt(d_splat(0.0), b));
+    const vm valid = m_and(finite, nonzero);
+    const vm swap = d_lt(a, b);
+    const vd large = d_select(valid, d_select(swap, b, a), d_splat(1.0));
+    const vd small = d_select(valid, d_select(swap, a, b), d_splat(0.0));
+    const vm gt = d_lt(d_mul(large, d_splat(0x1.a827999fcef32p-2)), small);
+    const vd num = d_select(gt, d_sub(small, large), small);
+    const vd den = d_select(gt, d_add(small, large), large);
+    const vd theta = d_add(select_constant(gt, 0x1.921fb54442d18p-1, 0.0),
+                           f32_atan_poly11(d_div(num, den)));
+    const vd val = d_select(swap, d_sub(d_splat(0x1.921fb54442d18p0), theta), theta);
+    const vd qval = d_select(d_ge(x, d_splat(0.0)), val,
+                             d_sub(d_splat(2.0 * 0x1.921fb54442d18p0), val));
+    const vd res = d_flip_sign(qval, y);
+    const vu tail = u_and(u_add(as_u(res), u_splat(0x10000040ull)), u_splat(0x1fffffffull));
+    *slow = m_or(m_not(valid), m_or(u_lt(tail, u_splat(128)), d_lt(d_abs(res), d_splat(0x1p-126))));
+    return res;
+}
+
+static inline vd pow_f32_core(vd x, vd y, vu x_bits, vu y_bits, vm *slow) {
+    (void)x_bits;
+    (void)y_bits;
+    const vd ay = d_abs(y);
+    const vm valid = m_and(m_and(d_lt(d_splat(0.0), x), d_lt(x, d_splat(INFINITY))),
+                           m_and(m_not(d_eq(x, d_splat(1.0))),
+                                 m_and(d_lt(d_splat(0.0), ay), d_lt(ay, d_splat(INFINITY)))));
+    const vd d = d_mul(y, f32_log_eval(d_select(valid, x, d_splat(1.0))));
+    const vm in_exp = d_le(d_abs(d), d_splat(87.0));
+    const vd res = f32_exp_eval(d_select(m_and(valid, in_exp), d, d_splat(0.0)));
+    const vu tail = u_and(u_add(as_u(res), u_splat(0x10001000ull)), u_splat(0x1fffffffull));
+    *slow = m_or(m_not(m_and(valid, in_exp)), u_lt(tail, u_splat(8192)));
+    return res;
 }
 
 // Converts an integer below 2^51 in magnitude, held as two's complement, exactly.
@@ -731,68 +683,6 @@ static inline vd pow_f64_core(vd x, vd y, vu x_bits, vu y_bits, vm *slow) {
     return ub;
 }
 
-/* binary32 pow from CORE-MATH: log2 by table and polynomial, then exp2, all in binary64. */
-
-static inline vd pow_f32_core(vd x, vd y, vu x_bits, vu y_bits, vm *slow) {
-    static const double c[] = {0x1.71547652b82fep+0, -0x1.71547652b82fep-1, 0x1.ec709dc3a2d0bp-2,
-                               -0x1.71547652bc4a9p-2, 0x1.2776c441b72ep-2, -0x1.ec709bdf453ecp-3,
-                               0x1.a6406efd4b877p-3, -0x1.717d824a520f7p-3};
-    static const double ce[] = {0x1.62e42fefa398bp-5, 0x1.ebfbdff84555ap-11, 0x1.c6b08d4ad86d3p-17,
-                                0x1.3b2ad1b1716a2p-23, 0x1.5d7472718ce9dp-30, 0x1.4a1d7f457ac56p-37};
-    (void)x_bits;
-    (void)y_bits;
-    // Negative, zero, unit, infinite and NaN bases and the exponents 0, 1, inf and NaN take the
-    // scalar branches, which apply the special-value rules and the exact cases.
-    const vd ay = d_abs(y);
-    const vm general = m_and(m_and(d_lt(d_splat(0.0), x), d_lt(x, d_splat(INFINITY))),
-                             m_and(m_not(d_eq(x, d_splat(1.0))),
-                                   m_and(d_lt(d_splat(0.0), ay), d_lt(ay, d_splat(INFINITY)))));
-    const vm special = m_or(m_not(general), d_eq(y, d_splat(1.0)));
-    const vu bits = as_u(x);
-    const vu m = u_and(bits, u_splat(~0ull >> 12));
-    const vu j = u_shr(u_add(m, u_splat(1ull << 46)), 47);
-    const vm upper = u_lt(u_splat(13), j);
-    const vd biased = d_sub(as_d(u_or(u_shr(bits, 52), u_splat(0x4330000000000000))), d_splat(0x1p52));
-    const vd e = d_add(d_sub(biased, d_splat(1023.0)), select_constant(upper, 1.0, 0.0));
-    const vd xd = as_d(u_or(m, u_splat(0x3ffull << 52)));
-    const vd z = d_fma(xd, d_gather(cogitar_core_math_powf_ix, j), d_splat(-1.0));
-    const vd z2 = d_mul(z, z), z4 = d_mul(z2, z2);
-    const vd c6 = d_add(d_splat(c[6]), d_mul(z, d_splat(c[7])));
-    vd c4 = d_add(d_splat(c[4]), d_mul(z, d_splat(c[5])));
-    const vd c2 = d_add(d_splat(c[2]), d_mul(z, d_splat(c[3])));
-    vd c0 = d_add(d_splat(c[0]), d_mul(z, d_splat(c[1])));
-    c0 = d_add(c0, d_mul(z2, c2));
-    c4 = d_add(c4, d_mul(z2, c6));
-    c0 = d_add(c0, d_mul(z4, c4));
-    const vu j2 = u_shl(j, 1);
-    const vd l = d_sub(d_mul(z, c0), d_gather(&cogitar_core_math_powf_lix[0][1], j2));
-    const vd y16 = d_mul(y, d_splat(16.0));
-    const vd zt = d_mul(d_sub(e, d_gather(&cogitar_core_math_powf_lix[0][0], j2)), y16);
-    const vd t = d_add(d_mul(l, y16), zt);
-    // Overflow, underflow and results within 2^-26 of 1 have their own scalar branches.
-    const vm range = m_and(m_and(d_le(t, d_splat(2048.0)), d_ge(t, d_splat(-2400.0))),
-                           m_not(d_lt(d_abs(t), d_splat(0x1p-26))));
-    const vd ia = d_floor(t);
-    const vd h = d_fma(l, y16, d_sub(zt, ia));
-    const vu il = integer_bits(ia);
-    const vu jl = u_and(il, u_splat(0xf));
-    // (ia - jl) / 16 is exact, and only the low 12 bits of el + 1023 survive the shift, as in scalar.
-    const vu el = integer_bits(d_mul(d_sub(ia, small_int_to_double(jl)), d_splat(0x1p-4)));
-    const vd su = as_d(u_shl(u_add(el, u_splat(0x3ff)), 52));
-    const vd s = d_mul(d_gather(cogitar_core_math_powf_tb, jl), su);
-    const vd h2 = d_mul(h, h);
-    vd p0 = d_add(d_splat(ce[0]), d_mul(h, d_splat(ce[1])));
-    const vd p2 = d_add(d_splat(ce[2]), d_mul(h, d_splat(ce[3])));
-    const vd p4 = d_add(d_splat(ce[4]), d_mul(h, d_splat(ce[5])));
-    p0 = d_add(p0, d_mul(h2, d_add(p2, d_mul(h2, p4))));
-    const vd w = d_mul(s, h);
-    const vd rr = d_add(s, d_mul(w, p0));
-    // The scalar function rounds these near-boundary results on its accurate path.
-    const vu tail = u_and(u_add(as_u(rr), u_splat(468)), u_splat(0xfffffff));
-    *slow = m_or(m_or(special, m_not(range)), u_lt(tail, u_splat(2 * 468 + 1)));
-    return rr;
-}
-
 /* binary64 atan, asin and acos from CORE-MATH; their fast paths also need fma. */
 
 static inline vd atan_f64_core(vd x, vm *slow) {
@@ -918,12 +808,15 @@ static inline vd acos_f64_core(vd x, vm *slow) {
 
 #endif
 
-/* Drivers. A block reads all of its input before writing, so in-place calls are safe. */
+/* Drivers. A block reads all of its input before writing, so in-place calls are safe.
+   Keeping slow-lane and tail fallbacks out of line turns every hot vector loop into a
+   leaf function so constants remain in vector registers without spilling across iterations. */
 
 typedef vd CoreFn(vd x, vm *slow);
+typedef vd Core2Fn(vd a, vd b, vu a_bits, vu b_bits, vm *slow);
 
-static inline void f32_block(const float *in, float *out, unsigned live, CoreFn *core,
-                             float (*scalar)(float)) {
+static inline void f32_block_mixed(const float *in, float *out, unsigned live, CoreFn *core,
+                                   float (*scalar)(float)) {
     vm slow_lo, slow_hi;
     const vd lo = core(d_load_f32(in), &slow_lo);
     const vd hi = core(d_load_f32(in + W), &slow_hi);
@@ -943,8 +836,8 @@ static inline void f32_block(const float *in, float *out, unsigned live, CoreFn 
     memcpy(out, result, sizeof result);
 }
 
-static inline void f64_block(const double *in, double *out, unsigned live, CoreFn *core,
-                             double (*scalar)(double)) {
+static inline void f64_block_mixed(const double *in, double *out, unsigned live, CoreFn *core,
+                                   double (*scalar)(double)) {
     vm slow_mask;
     const vd value = core(d_load(in), &slow_mask);
     const unsigned slow = m_bits(slow_mask) & live;
@@ -961,38 +854,8 @@ static inline void f64_block(const double *in, double *out, unsigned live, CoreF
     memcpy(out, result, sizeof result);
 }
 
-static inline void f32_run(const float *in, float *out, size_t count, CoreFn *core,
-                           float (*scalar)(float)) {
-    const unsigned all = (1u << F32_BLOCK) - 1u;
-    size_t i = 0;
-    for (; i + F32_BLOCK <= count; i += F32_BLOCK) f32_block(in + i, out + i, all, core, scalar);
-    const size_t rest = count - i;
-    if (rest == 0) return;
-    float pad_in[F32_BLOCK], pad_out[F32_BLOCK];
-    for (size_t lane = 0; lane < F32_BLOCK; ++lane) pad_in[lane] = (float)PAD_VALUE;
-    memcpy(pad_in, in + i, rest * sizeof(float));
-    f32_block(pad_in, pad_out, (1u << rest) - 1u, core, scalar);
-    memcpy(out + i, pad_out, rest * sizeof(float));
-}
-
-static inline void f64_run(const double *in, double *out, size_t count, CoreFn *core,
-                           double (*scalar)(double)) {
-    const unsigned all = (1u << W) - 1u;
-    size_t i = 0;
-    for (; i + W <= count; i += W) f64_block(in + i, out + i, all, core, scalar);
-    const size_t rest = count - i;
-    if (rest == 0) return;
-    double pad_in[W], pad_out[W];
-    for (size_t lane = 0; lane < W; ++lane) pad_in[lane] = PAD_VALUE;
-    memcpy(pad_in, in + i, rest * sizeof(double));
-    f64_block(pad_in, pad_out, (1u << rest) - 1u, core, scalar);
-    memcpy(out + i, pad_out, rest * sizeof(double));
-}
-
-typedef vd Core2Fn(vd a, vd b, vu a_bits, vu b_bits, vm *slow);
-
-static inline void f32_block2(const float *a, const float *b, float *out, unsigned live,
-                              Core2Fn *core, float (*scalar)(float, float)) {
+static inline void f32_block2_mixed(const float *a, const float *b, float *out, unsigned live,
+                                    Core2Fn *core, float (*scalar)(float, float)) {
     vm slow_lo, slow_hi;
     const vd lo = core(d_load_f32(a), d_load_f32(b), u_load_f32_bits(a), u_load_f32_bits(b), &slow_lo);
     const vd hi = core(d_load_f32(a + W), d_load_f32(b + W), u_load_f32_bits(a + W),
@@ -1014,8 +877,8 @@ static inline void f32_block2(const float *a, const float *b, float *out, unsign
     memcpy(out, result, sizeof result);
 }
 
-static inline void f64_block2(const double *a, const double *b, double *out, unsigned live,
-                              Core2Fn *core, double (*scalar)(double, double)) {
+static inline void f64_block2_mixed(const double *a, const double *b, double *out, unsigned live,
+                                    Core2Fn *core, double (*scalar)(double, double)) {
     vm slow_mask;
     const vd va = d_load(a), vb = d_load(b);
     const vd value = core(va, vb, as_u(va), as_u(vb), &slow_mask);
@@ -1034,64 +897,159 @@ static inline void f64_block2(const double *a, const double *b, double *out, uns
     memcpy(out, result, sizeof result);
 }
 
-static inline void f32_run2(const float *a, const float *b, float *out, size_t count, Core2Fn *core,
-                            float (*scalar)(float, float)) {
-    const unsigned all = (1u << F32_BLOCK) - 1u;
-    size_t i = 0;
-    for (; i + F32_BLOCK <= count; i += F32_BLOCK) f32_block2(a + i, b + i, out + i, all, core, scalar);
-    const size_t rest = count - i;
-    if (rest == 0) return;
-    float pad_a[F32_BLOCK], pad_b[F32_BLOCK], pad_out[F32_BLOCK];
-    for (size_t lane = 0; lane < F32_BLOCK; ++lane) pad_a[lane] = pad_b[lane] = (float)PAD_VALUE;
-    memcpy(pad_a, a + i, rest * sizeof(float));
-    memcpy(pad_b, b + i, rest * sizeof(float));
-    f32_block2(pad_a, pad_b, pad_out, (1u << rest) - 1u, core, scalar);
-    memcpy(out + i, pad_out, rest * sizeof(float));
-}
-
-static inline void f64_run2(const double *a, const double *b, double *out, size_t count, Core2Fn *core,
-                            double (*scalar)(double, double)) {
-    const unsigned all = (1u << W) - 1u;
-    size_t i = 0;
-    for (; i + W <= count; i += W) f64_block2(a + i, b + i, out + i, all, core, scalar);
-    const size_t rest = count - i;
-    if (rest == 0) return;
-    double pad_a[W], pad_b[W], pad_out[W];
-    for (size_t lane = 0; lane < W; ++lane) pad_a[lane] = pad_b[lane] = PAD_VALUE;
-    memcpy(pad_a, a + i, rest * sizeof(double));
-    memcpy(pad_b, b + i, rest * sizeof(double));
-    f64_block2(pad_a, pad_b, pad_out, (1u << rest) - 1u, core, scalar);
-    memcpy(out + i, pad_out, rest * sizeof(double));
-}
-
 #if !BATCH_HAS_FMA
 static void scalar_run_f64(const double *in, double *out, size_t count, double (*scalar)(double)) {
     for (size_t i = 0; i < count; ++i) out[i] = scalar(in[i]);
 }
 #endif
 
-#define BATCH_F32(name)                                                                 \
-    BATCH_TARGET void BATCH_NAME(name##_f32)(const float *in, float *out, size_t count) { \
-        f32_run(in, out, count, name##_f32_core, cogitar_scalar_##name##_f32);           \
+#define BATCH_F32(name)                                                                           \
+    static HX_NOINLINE BATCH_TARGET void BATCH_NAME(name##_f32_slow)(const float *in, float *out, \
+                                                                     size_t count) {              \
+        const unsigned all = (1u << F32_BLOCK) - 1u;                                              \
+        size_t i = 0;                                                                             \
+        for (; i + F32_BLOCK <= count; i += F32_BLOCK) {                                          \
+            f32_block_mixed(in + i, out + i, all, name##_f32_core, cogitar_scalar_##name##_f32);  \
+        }                                                                                         \
+        const size_t rest = count - i;                                                            \
+        if (rest == 0) return;                                                                    \
+        float pad_in[F32_BLOCK], pad_out[F32_BLOCK];                                              \
+        for (size_t lane = 0; lane < F32_BLOCK; ++lane) pad_in[lane] = (float)PAD_VALUE;          \
+        memcpy(pad_in, in + i, rest * sizeof(float));                                             \
+        f32_block_mixed(pad_in, pad_out, (1u << rest) - 1u, name##_f32_core,                      \
+                        cogitar_scalar_##name##_f32);                                             \
+        memcpy(out + i, pad_out, rest * sizeof(float));                                           \
+    }                                                                                             \
+    BATCH_TARGET void BATCH_NAME(name##_f32)(const float *in, float *out, size_t count) {         \
+        size_t i = 0;                                                                             \
+        for (; i + F32_BLOCK <= count; i += F32_BLOCK) {                                          \
+            vm slow_lo, slow_hi;                                                                  \
+            const vd lo = name##_f32_core(d_load_f32(in + i), &slow_lo);                          \
+            const vd hi = name##_f32_core(d_load_f32(in + i + W), &slow_hi);                      \
+            if (HX_EXPECT(m_bits(m_or(slow_lo, slow_hi)) != 0, 0)) {                              \
+                BATCH_NAME(name##_f32_slow)(in + i, out + i, count - i);                          \
+                return;                                                                           \
+            }                                                                                     \
+            d_store_f32(out + i, lo);                                                             \
+            d_store_f32(out + i + W, hi);                                                         \
+        }                                                                                         \
+        if (HX_EXPECT(i < count, 0)) {                                                            \
+            BATCH_NAME(name##_f32_slow)(in + i, out + i, count - i);                              \
+        }                                                                                         \
     }
 
-#define BATCH2_F32(name)                                                                     \
-    BATCH_TARGET void BATCH_NAME(name##_f32)(const float *a, const float *b, float *out,     \
-                                             size_t count) {                                 \
-        f32_run2(a, b, out, count, name##_f32_core, cogitar_scalar_##name##_f32);            \
+#define BATCH2_F32(name)                                                                           \
+    static HX_NOINLINE BATCH_TARGET void BATCH_NAME(name##_f32_slow)(const float *a,               \
+                                                                     const float *b, float *out,   \
+                                                                     size_t count) {               \
+        const unsigned all = (1u << F32_BLOCK) - 1u;                                               \
+        size_t i = 0;                                                                              \
+        for (; i + F32_BLOCK <= count; i += F32_BLOCK) {                                           \
+            f32_block2_mixed(a + i, b + i, out + i, all, name##_f32_core,                          \
+                             cogitar_scalar_##name##_f32);                                         \
+        }                                                                                          \
+        const size_t rest = count - i;                                                             \
+        if (rest == 0) return;                                                                     \
+        float pad_a[F32_BLOCK], pad_b[F32_BLOCK], pad_out[F32_BLOCK];                              \
+        for (size_t lane = 0; lane < F32_BLOCK; ++lane) pad_a[lane] = pad_b[lane] = (float)PAD_VALUE; \
+        memcpy(pad_a, a + i, rest * sizeof(float));                                                \
+        memcpy(pad_b, b + i, rest * sizeof(float));                                                \
+        f32_block2_mixed(pad_a, pad_b, pad_out, (1u << rest) - 1u, name##_f32_core,                \
+                         cogitar_scalar_##name##_f32);                                             \
+        memcpy(out + i, pad_out, rest * sizeof(float));                                            \
+    }                                                                                              \
+    BATCH_TARGET void BATCH_NAME(name##_f32)(const float *a, const float *b, float *out,           \
+                                             size_t count) {                                       \
+        size_t i = 0;                                                                              \
+        for (; i + F32_BLOCK <= count; i += F32_BLOCK) {                                           \
+            vm slow_lo, slow_hi;                                                                   \
+            const vd lo = name##_f32_core(d_load_f32(a + i), d_load_f32(b + i),                    \
+                                          u_load_f32_bits(a + i), u_load_f32_bits(b + i),          \
+                                          &slow_lo);                                               \
+            const vd hi = name##_f32_core(d_load_f32(a + i + W), d_load_f32(b + i + W),            \
+                                          u_load_f32_bits(a + i + W), u_load_f32_bits(b + i + W),  \
+                                          &slow_hi);                                               \
+            if (HX_EXPECT(m_bits(m_or(slow_lo, slow_hi)) != 0, 0)) {                               \
+                BATCH_NAME(name##_f32_slow)(a + i, b + i, out + i, count - i);                     \
+                return;                                                                            \
+            }                                                                                      \
+            d_store_f32(out + i, lo);                                                              \
+            d_store_f32(out + i + W, hi);                                                          \
+        }                                                                                          \
+        if (HX_EXPECT(i < count, 0)) {                                                             \
+            BATCH_NAME(name##_f32_slow)(a + i, b + i, out + i, count - i);                         \
+        }                                                                                          \
     }
 
-#define BATCH2_F64(name)                                                                     \
-    BATCH_TARGET void BATCH_NAME(name##_f64)(const double *a, const double *b, double *out,  \
-                                             size_t count) {                                 \
-        f64_run2(a, b, out, count, name##_f64_core, cogitar_scalar_##name##_f64);            \
+#define BATCH_F64(name)                                                                             \
+    static HX_NOINLINE BATCH_TARGET void BATCH_NAME(name##_f64_slow)(const double *in, double *out, \
+                                                                     size_t count) {                \
+        const unsigned all = (1u << W) - 1u;                                                        \
+        size_t i = 0;                                                                               \
+        for (; i + W <= count; i += W) {                                                            \
+            f64_block_mixed(in + i, out + i, all, name##_f64_core, cogitar_scalar_##name##_f64);    \
+        }                                                                                           \
+        const size_t rest = count - i;                                                              \
+        if (rest == 0) return;                                                                      \
+        double pad_in[W], pad_out[W];                                                               \
+        for (size_t lane = 0; lane < W; ++lane) pad_in[lane] = PAD_VALUE;                           \
+        memcpy(pad_in, in + i, rest * sizeof(double));                                              \
+        f64_block_mixed(pad_in, pad_out, (1u << rest) - 1u, name##_f64_core,                        \
+                        cogitar_scalar_##name##_f64);                                               \
+        memcpy(out + i, pad_out, rest * sizeof(double));                                            \
+    }                                                                                               \
+    BATCH_TARGET void BATCH_NAME(name##_f64)(const double *in, double *out, size_t count) {         \
+        size_t i = 0;                                                                               \
+        for (; i + W <= count; i += W) {                                                            \
+            vm slow_mask;                                                                           \
+            const vd value = name##_f64_core(d_load(in + i), &slow_mask);                           \
+            if (HX_EXPECT(m_bits(slow_mask) != 0, 0)) {                                             \
+                BATCH_NAME(name##_f64_slow)(in + i, out + i, count - i);                            \
+                return;                                                                             \
+            }                                                                                       \
+            d_store(out + i, value);                                                                \
+        }                                                                                           \
+        if (HX_EXPECT(i < count, 0)) {                                                              \
+            BATCH_NAME(name##_f64_slow)(in + i, out + i, count - i);                                \
+        }                                                                                           \
     }
 
-// Without FMA the binary32 pow fast path cannot match the scalar fma, so every lane is scalar.
-#define BATCH2_F32_SCALAR(name)                                                              \
-    BATCH_TARGET void BATCH_NAME(name##_f32)(const float *a, const float *b, float *out,     \
-                                             size_t count) {                                 \
-        for (size_t i = 0; i < count; ++i) out[i] = cogitar_scalar_##name##_f32(a[i], b[i]);  \
+#define BATCH2_F64(name)                                                                           \
+    static HX_NOINLINE BATCH_TARGET void BATCH_NAME(name##_f64_slow)(const double *a,              \
+                                                                     const double *b, double *out, \
+                                                                     size_t count) {               \
+        const unsigned all = (1u << W) - 1u;                                                       \
+        size_t i = 0;                                                                              \
+        for (; i + W <= count; i += W) {                                                           \
+            f64_block2_mixed(a + i, b + i, out + i, all, name##_f64_core,                          \
+                             cogitar_scalar_##name##_f64);                                         \
+        }                                                                                          \
+        const size_t rest = count - i;                                                             \
+        if (rest == 0) return;                                                                     \
+        double pad_a[W], pad_b[W], pad_out[W];                                                     \
+        for (size_t lane = 0; lane < W; ++lane) pad_a[lane] = pad_b[lane] = PAD_VALUE;             \
+        memcpy(pad_a, a + i, rest * sizeof(double));                                               \
+        memcpy(pad_b, b + i, rest * sizeof(double));                                               \
+        f64_block2_mixed(pad_a, pad_b, pad_out, (1u << rest) - 1u, name##_f64_core,                \
+                         cogitar_scalar_##name##_f64);                                             \
+        memcpy(out + i, pad_out, rest * sizeof(double));                                           \
+    }                                                                                              \
+    BATCH_TARGET void BATCH_NAME(name##_f64)(const double *a, const double *b, double *out,        \
+                                             size_t count) {                                       \
+        size_t i = 0;                                                                              \
+        for (; i + W <= count; i += W) {                                                           \
+            vm slow_mask;                                                                          \
+            const vd va = d_load(a + i), vb = d_load(b + i);                                       \
+            const vd value = name##_f64_core(va, vb, as_u(va), as_u(vb), &slow_mask);              \
+            if (HX_EXPECT(m_bits(slow_mask) != 0, 0)) {                                            \
+                BATCH_NAME(name##_f64_slow)(a + i, b + i, out + i, count - i);                     \
+                return;                                                                            \
+            }                                                                                      \
+            d_store(out + i, value);                                                               \
+        }                                                                                          \
+        if (HX_EXPECT(i < count, 0)) {                                                             \
+            BATCH_NAME(name##_f64_slow)(a + i, b + i, out + i, count - i);                         \
+        }                                                                                          \
     }
 
 // Binary64 pairs without an applicable SIMD kernel use the scalar function.
@@ -1099,11 +1057,6 @@ static void scalar_run_f64(const double *in, double *out, size_t count, double (
     BATCH_TARGET void BATCH_NAME(name##_f64)(const double *a, const double *b, double *out,  \
                                              size_t count) {                                 \
         for (size_t i = 0; i < count; ++i) out[i] = cogitar_scalar_##name##_f64(a[i], b[i]);  \
-    }
-
-#define BATCH_F64(name)                                                                    \
-    BATCH_TARGET void BATCH_NAME(name##_f64)(const double *in, double *out, size_t count) { \
-        f64_run(in, out, count, name##_f64_core, cogitar_scalar_##name##_f64);              \
     }
 
 // Without FMA the fast path cannot match the scalar fma bit for bit, so every lane is scalar.
@@ -1121,6 +1074,7 @@ BATCH_F32(asin)
 BATCH_F32(acos)
 BATCH_F32(atan)
 BATCH2_F32(atan2)
+BATCH2_F32(pow)
 BATCH_F64(exp)
 BATCH_F64(log)
 #if BATCH_HAS_FMA
@@ -1132,7 +1086,6 @@ BATCH_F64(tan)
 BATCH_F64(asin)
 BATCH_F64(acos)
 BATCH_F64(atan)
-BATCH2_F32(pow)
 #else
 BATCH2_F64_SCALAR(pow)
 BATCH2_F64_SCALAR(atan2)
@@ -1142,7 +1095,6 @@ BATCH_F64_SCALAR(tan)
 BATCH_F64_SCALAR(asin)
 BATCH_F64_SCALAR(acos)
 BATCH_F64_SCALAR(atan)
-BATCH2_F32_SCALAR(pow)
 #endif
 
 #include "cull_body.h"

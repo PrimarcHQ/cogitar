@@ -43,6 +43,7 @@ static inline vd d_roundeven(vd v) {
     return _mm_round_pd(v, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
 }
 static inline vd d_abs(vd v) { return _mm_andnot_pd(_mm_set1_pd(-0.0), v); }
+static inline vd d_neg(vd v) { return _mm_xor_pd(_mm_set1_pd(-0.0), v); }
 static inline vu as_u(vd v) { return _mm_castpd_si128(v); }
 static inline vd as_d(vu v) { return _mm_castsi128_pd(v); }
 static inline vu u_add(vu a, vu b) { return _mm_add_epi64(a, b); }

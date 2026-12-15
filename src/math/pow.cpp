@@ -44,12 +44,16 @@ void pow_spans(std::span<const Float> x, std::span<const Float> y, std::span<Flo
 
 } // namespace
 
-f64 pow(f64 x, f64 y) noexcept {
-    return HX_SCALAR_KERNEL(pow_f64)(x, y);
-}
+namespace strict_fallback {
 
 f32 pow(f32 x, f32 y) noexcept {
     return canonical_nan_float(HX_SCALAR_KERNEL(pow_f32)(x, y));
+}
+
+}
+
+f64 pow(f64 x, f64 y) noexcept {
+    return HX_SCALAR_KERNEL(pow_f64)(x, y);
 }
 
 void pow(std::span<const f64> x, std::span<const f64> y, std::span<f64> out) noexcept {

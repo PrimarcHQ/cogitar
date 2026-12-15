@@ -23,7 +23,9 @@
 #if (defined(HX_USE_NEON) || (defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR))) && \
     (defined(__GNUC__) || defined(__clang__))
 #define HX_MATRIX_INLINE_UNFUSED
-#if defined(HX_USE_NEON)
+#if defined(HX_FP_CONTRACT_OFF)
+#define HX_MATRIX_UNFUSED_BARRIER(value) static_cast<void>(value)
+#elif defined(HX_USE_NEON)
 #define HX_MATRIX_UNFUSED_BARRIER(value) __asm__("" : "+w"(value))
 #else
 #define HX_MATRIX_UNFUSED_BARRIER(value) __asm__("" : "+x"(value))
