@@ -79,45 +79,23 @@ namespace detail {
 }
 
 [[nodiscard]] HX_FORCE_INLINE Quat quat_product_x86(Quat a, Quat b) noexcept {
-    const auto l = HX_BIT_CAST(__m128, a);
-    const auto r = HX_BIT_CAST(__m128, b);
-#if defined(__SSE4_1__)
-    // Reuse the two permutations of r across (w, z) and (x, y) while addsub_ps and blend_ps
-    // accumulate in exact w, x, y, z order and preserve IEEE NaN signs without a check branch.
-    const auto r_yxwz = _mm_shuffle_ps(r, r, _MM_SHUFFLE(2, 3, 0, 1));
-    const auto r_zwxy = _mm_shuffle_ps(r, r, _MM_SHUFFLE(1, 0, 3, 2));
-    const auto w1 = quat_term(_mm_shuffle_ps(l, l, _MM_SHUFFLE(3, 3, 3, 3)), r_yxwz);
-    const auto x1 = quat_term(_mm_shuffle_ps(l, l, _MM_SHUFFLE(0, 0, 0, 0)), r_zwxy);
-    const auto wx = _mm_addsub_ps(w1, x1);
-    const auto wx_xyzw = _mm_shuffle_ps(wx, wx, _MM_SHUFFLE(2, 3, 0, 1));
-    const auto y = quat_term(_mm_shuffle_ps(l, l, _MM_SHUFFLE(1, 1, 1, 1)), r_zwxy);
-    const auto z = quat_term(_mm_shuffle_ps(l, l, _MM_SHUFFLE(2, 2, 2, 2)), r_yxwz);
-    const auto wxy = _mm_blend_ps(_mm_add_ps(wx_xyzw, y), _mm_sub_ps(wx_xyzw, y), 0b1100);
-    const auto res = _mm_blend_ps(_mm_add_ps(wxy, z), _mm_sub_ps(wxy, z), 0b1001);
-    return HX_BIT_CAST(Quat, res);
-#elif defined(__SSE3__)
+    const auto r = _mm_loadu_ps(&b.x);
+#if defined(__SSE3__)
     // Three addsub_ps instructions accumulate every lane in exact w, x, y, z order while
-    // preserving IEEE NaN signs without sign-mask XORs or a NaN check branch.
-    const auto w1 = quat_term(_mm_shuffle_ps(l, l, _MM_SHUFFLE(3, 3, 3, 3)),
-                              _mm_shuffle_ps(r, r, _MM_SHUFFLE(2, 3, 0, 1)));
-    const auto x1 = quat_term(_mm_shuffle_ps(l, l, _MM_SHUFFLE(0, 0, 0, 0)),
-                              _mm_shuffle_ps(r, r, _MM_SHUFFLE(1, 0, 3, 2)));
+    // preserving IEEE NaN signs without sign-mask XORs, blends, or a NaN check branch.
+    const auto w1 = quat_term(_mm_set1_ps(a.w), _mm_shuffle_ps(r, r, _MM_SHUFFLE(2, 3, 0, 1)));
+    const auto x1 = quat_term(_mm_set1_ps(a.x), _mm_shuffle_ps(r, r, _MM_SHUFFLE(1, 0, 3, 2)));
     const auto wx = _mm_addsub_ps(w1, x1);
-    const auto y2 = quat_term(_mm_shuffle_ps(l, l, _MM_SHUFFLE(1, 1, 1, 1)),
-                              _mm_shuffle_ps(r, r, _MM_SHUFFLE(2, 0, 3, 1)));
+    const auto y2 = quat_term(_mm_set1_ps(a.y), _mm_shuffle_ps(r, r, _MM_SHUFFLE(2, 0, 3, 1)));
     const auto wxy = _mm_addsub_ps(_mm_shuffle_ps(wx, wx, _MM_SHUFFLE(1, 3, 0, 2)), y2);
-    const auto z3 = quat_term(_mm_shuffle_ps(l, l, _MM_SHUFFLE(2, 2, 2, 2)),
-                              _mm_shuffle_ps(r, r, _MM_SHUFFLE(3, 1, 0, 2)));
+    const auto z3 = quat_term(_mm_set1_ps(a.z), _mm_shuffle_ps(r, r, _MM_SHUFFLE(3, 1, 0, 2)));
     const auto res = _mm_addsub_ps(_mm_shuffle_ps(wxy, wxy, _MM_SHUFFLE(2, 3, 1, 0)), z3);
     return HX_BIT_CAST(Quat, _mm_shuffle_ps(res, res, _MM_SHUFFLE(0, 3, 1, 2)));
 #else
-    const auto w = quat_term(_mm_shuffle_ps(l, l, _MM_SHUFFLE(3, 3, 3, 3)), r);
-    const auto x = quat_term(_mm_shuffle_ps(l, l, _MM_SHUFFLE(0, 0, 0, 0)),
-                             _mm_shuffle_ps(r, r, _MM_SHUFFLE(0, 1, 2, 3)));
-    const auto y = quat_term(_mm_shuffle_ps(l, l, _MM_SHUFFLE(1, 1, 1, 1)),
-                             _mm_shuffle_ps(r, r, _MM_SHUFFLE(1, 0, 3, 2)));
-    const auto z = quat_term(_mm_shuffle_ps(l, l, _MM_SHUFFLE(2, 2, 2, 2)),
-                             _mm_shuffle_ps(r, r, _MM_SHUFFLE(2, 3, 0, 1)));
+    const auto w = quat_term(_mm_set1_ps(a.w), r);
+    const auto x = quat_term(_mm_set1_ps(a.x), _mm_shuffle_ps(r, r, _MM_SHUFFLE(0, 1, 2, 3)));
+    const auto y = quat_term(_mm_set1_ps(a.y), _mm_shuffle_ps(r, r, _MM_SHUFFLE(1, 0, 3, 2)));
+    const auto z = quat_term(_mm_set1_ps(a.z), _mm_shuffle_ps(r, r, _MM_SHUFFLE(2, 3, 0, 1)));
     // Flip only the subtrahends, so each lane still accumulates in w, x, y, z order.
     const auto wx = _mm_add_ps(w, _mm_xor_ps(x, _mm_setr_ps(0, -0.0f, 0, -0.0f)));
     const auto wxy = _mm_add_ps(wx, _mm_xor_ps(y, _mm_setr_ps(0, 0, -0.0f, -0.0f)));
@@ -131,7 +109,7 @@ namespace detail {
 }
 
 [[nodiscard]] HX_FORCE_INLINE Vec3 quat_rotate_x86(Quat unit_q, Vec3 v) noexcept {
-    const auto q = HX_BIT_CAST(__m128, unit_q);
+    const auto q = _mm_loadu_ps(&unit_q.x);
     const auto vv = _mm_setr_ps(v.x, v.y, v.z, 0.0f);
     const auto q_yzx = _mm_shuffle_ps(q, q, _MM_SHUFFLE(3, 0, 2, 1));
     const auto v_yzx = _mm_shuffle_ps(vv, vv, _MM_SHUFFLE(3, 0, 2, 1));
