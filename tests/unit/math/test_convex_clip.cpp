@@ -162,3 +162,38 @@ TEST_CASE("convex_clip_oblique_cells_partition_non_box_bounds") {
     CHECK(std::abs(total * 6 - 1) < 1e-12);
     CHECK(digest(cells) == 11121999851716923621ull);
 }
+
+TEST_CASE("convex_clip_cospherical_sites_keep_every_cell_at_a_shared_vertex") {
+    constexpr Vec3d centre{0.5, 0.5, 0.5};
+    for (int n : {32, 64, 512}) {
+        std::vector<Vec3d> points;
+        for (int i = 0; i < n; ++i) {
+            const double z = (2.0 * i + 1) / n - 1;
+            const double r = std::sqrt(1 - z * z);
+            const double angle = i * 2.399963229728653;
+            points.push_back(centre + 0.3 * Vec3d{r * std::cos(angle), r * std::sin(angle), z});
+        }
+        for (bool add_centre : {false, true}) {
+            CAPTURE(n);
+            CAPTURE(add_centre);
+            if (add_centre) {
+                points.push_back(centre);
+            }
+            const auto cells = voronoi_cells(points, cube);
+            REQUIRE(cells.size() == points.size());
+            usize empty = 0;
+            double sum = 0;
+            for (const auto& cell : cells) {
+                empty += cell.faces.empty();
+                sum += volume_m3(cell);
+                for (const auto& face : cell.faces) {
+                    for (usize j = 0; j < face.size(); ++j) {
+                        CHECK(face[j] != face[(j + 1) % face.size()]);
+                    }
+                }
+            }
+            CHECK(empty == 0);
+            CHECK(std::abs(sum - 1) <= 1e-12);
+        }
+    }
+}
