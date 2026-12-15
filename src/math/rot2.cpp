@@ -3,7 +3,7 @@
 
 namespace hx::math {
 
-Rot2 make_rot2(f32 angle_rad) noexcept {
+Rot2 rot2_from_angle(f32 angle_rad) noexcept {
     HX_ASSERT(std::isfinite(angle_rad));
     return {math::cos(angle_rad), math::sin(angle_rad)};
 }

@@ -19,7 +19,7 @@ struct Rot2 {
 
 static_assert(sizeof(Rot2) == 8);
 
-[[nodiscard]] Rot2 make_rot2(f32 angle_rad) noexcept;
+[[nodiscard]] Rot2 rot2_from_angle(f32 angle_rad) noexcept;
 [[nodiscard]] Rot2 integrate(Rot2 q, f32 delta_rad) noexcept;
 // Signed target minus reference, wrapped to [-pi, pi] radians.
 [[nodiscard]] f32 relative_angle(Rot2 target, Rot2 reference) noexcept;
@@ -36,6 +36,7 @@ static_assert(sizeof(Rot2) == 8);
     return rotate(inverse(q), v);
 }
 
+// Composition does not renormalize; repeated products can drift from unit length.
 [[nodiscard]] constexpr Rot2 mul(Rot2 a, Rot2 b) noexcept {
     const Vec2 v = rotate(a, {b.c, b.s});
     return {v.x, v.y};
@@ -50,6 +51,7 @@ struct Transform2 {
     Rot2 rotation{};
 };
 
+// Only world positions need the extra range and precision; local rotations stay f32.
 struct Transform2d {
     Vec2d translation_m{};
     Rot2 rotation{};
