@@ -17,7 +17,7 @@ static_assert(sizeof(Mat2) == 16);
 namespace detail {
 // Products of finite binary32 inputs fit exactly, even at extreme scales.
 [[nodiscard]] constexpr f64 det2(Vec2 a, Vec2 b) noexcept {
-    return f64(a.x) * b.y - f64(a.y) * b.x;
+    return f64(a.x) * f64(b.y) - f64(a.y) * f64(b.x);
 }
 }
 
@@ -27,7 +27,8 @@ namespace detail {
     const auto& [a, b] = m.columns;
     const f64 det = detail::det2(a, b);
     if (det == 0) return {};
-    return {{{f32(b.y / det), f32(-a.y / det)}, {f32(-b.x / det), f32(a.x / det)}}};
+    return {{{f32(f64(b.y) / det), f32(-f64(a.y) / det)},
+             {f32(-f64(b.x) / det), f32(f64(a.x) / det)}}};
 }
 
 [[nodiscard]] constexpr Vec2 solve(const Mat2& m, Vec2 rhs) noexcept {
