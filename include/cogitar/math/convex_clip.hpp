@@ -19,23 +19,23 @@ struct Aabbd {
 // Closed convex solid. Face vertices in metres run counter-clockwise from outside,
 // without repeating the first vertex. Shared endpoints must match exactly.
 // An empty face list represents no volume.
-struct ConvexHulld {
+struct ConvexPolyhedrond {
     std::vector<std::vector<Vec3d>> faces;
 };
 
 // Flat and inverted boxes give an empty hull.
-[[nodiscard]] ConvexHulld box_hull(Aabbd bounds);
+[[nodiscard]] ConvexPolyhedrond box_hull(const Aabbd& bounds);
 
 // Keep dot(normal, point_m) + distance_m <= 0. The normal need not be unit.
 // A tangent cut keeps either the whole hull or no volume. Inputs must be finite.
-[[nodiscard]] ConvexHulld clip_convex(ConvexHulld hull, Planed plane);
+[[nodiscard]] ConvexPolyhedrond clip_convex(ConvexPolyhedrond hull, const Planed& plane);
 
 // One cell per site in input order. Sites outside the closed bounds and later
 // exact duplicates are ignored and get empty cells. With no eligible sites the
 // bounds remain unassigned. All coordinates are finite and in metres.
-[[nodiscard]] std::vector<ConvexHulld> voronoi_cells(std::span<const Vec3d> points_m,
-                                                    const ConvexHulld& bounds);
-[[nodiscard]] std::vector<ConvexHulld> voronoi_cells(std::span<const Vec3d> points_m,
-                                                    Aabbd bounds);
+[[nodiscard]] std::vector<ConvexPolyhedrond> voronoi_cells(std::span<const Vec3d> points_m,
+                                                          const ConvexPolyhedrond& bounds);
+[[nodiscard]] std::vector<ConvexPolyhedrond> voronoi_cells(std::span<const Vec3d> points_m,
+                                                          const Aabbd& bounds);
 
 }

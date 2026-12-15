@@ -1,4 +1,5 @@
 #include "cogitar/math/convex_clip.hpp"
+#include "cogitar/base/assert.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -9,6 +10,7 @@ namespace hx::math {
 namespace {
 
 using Face = std::vector<Vec3d>;
+constexpr f64 tolerance = 8 * std::numeric_limits<f64>::epsilon();
 
 struct Cut {
     Vec3d normal;
@@ -20,7 +22,7 @@ struct Cut {
         const f64 value = ((p.x + p.y) + p.z) + offset;
         // Bisectors may meet at the same vertex after several rounded cuts.
         const f64 scale = std::abs(p.x) + std::abs(p.y) + std::abs(p.z) + std::abs(offset);
-        return std::abs(value) <= 8 * std::numeric_limits<f64>::epsilon() * scale ? 0 : value;
+        return std::abs(value) <= tolerance * scale ? 0 : value;
     }
 };
 
@@ -38,12 +40,33 @@ Vec3d crossing(Vec3d a, Vec3d b, f64 da, f64 db) {
     return a + (b - a) * (da / (da - db));
 }
 
-void clip_face(const Face& face, const Cut& cut, Face& kept, std::vector<Edge>& rim) {
+// Keep the same representative on every incident face, not just on the cap.
+Vec3d weld(Face& vertices, Vec3d v, Vec3d origin) {
+    const f64 scale = std::max({std::abs(v.x), std::abs(v.y), std::abs(v.z),
+                                std::abs(origin.x), std::abs(origin.y), std::abs(origin.z)});
+    for (auto p : vertices) {
+        const auto d = p - v;
+        if (std::max({std::abs(d.x), std::abs(d.y), std::abs(d.z)}) <= tolerance * scale) {
+            return p;
+        }
+    }
+    vertices.push_back(v);
+    return v;
+}
+
+void clip_face(const Face& face, const Cut& cut, Face& kept, Face& vertices,
+               std::vector<Edge>& rim) {
     kept.clear();
     bool first_on = false;
     bool last_on = false;
     const usize start = rim.size();
     auto append = [&](Vec3d v, bool on) {
+        if (on) {
+            v = weld(vertices, v, cut.origin_m);
+        }
+        if (!kept.empty() && kept.back() == v) {
+            return;
+        }
         if (kept.empty()) {
             first_on = on;
         } else if (last_on && on) {
@@ -67,6 +90,10 @@ void clip_face(const Face& face, const Cut& cut, Face& kept, std::vector<Edge>& 
         a = b;
         da = db;
     }
+    if (kept.size() > 1 && kept.front() == kept.back()) {
+        kept.pop_back();
+        last_on = false;
+    }
     if (!has_inside || kept.size() < 3) {
         rim.resize(start);
         kept.clear();
@@ -75,7 +102,7 @@ void clip_face(const Face& face, const Cut& cut, Face& kept, std::vector<Edge>& 
     }
 }
 
-void clip(ConvexHulld& hull, const Cut& cut) {
+void clip(ConvexPolyhedrond& hull, const Cut& cut) {
     bool inside = false;
     bool outside = false;
     for (const auto& face : hull.faces) {
@@ -94,38 +121,59 @@ void clip(ConvexHulld& hull, const Cut& cut) {
     }
 
     Face kept;
+    Face vertices;
     std::vector<Edge> rim;
     for (auto& face : hull.faces) {
-        clip_face(face, cut, kept, rim);
+        clip_face(face, cut, kept, vertices, rim);
         face.swap(kept);
     }
     std::erase_if(hull.faces, [](const Face& face) { return face.empty(); });
-    // Reversing each exposed edge gives the cap winding without angle sorting.
-    Face cap;
-    cap.reserve(rim.size());
-    if (!rim.empty()) {
-        auto next = rim.front().from;
-        while (!rim.empty()) {
-            auto edge = std::find_if(rim.begin(), rim.end(), [next](const Edge& e) {
-                return e.from == next;
-            });
-            if (edge == rim.end()) {
-                break;
-            }
-            cap.push_back(next);
-            next = edge->to;
-            *edge = rim.back();
-            rim.pop_back();
-        }
-        if (rim.empty() && cap.size() >= 3 && next == cap.front()) {
-            hull.faces.push_back(std::move(cap));
-            return;
+    // An edge near a common vertex can lie within the plane tolerance on
+    // both surviving faces. Its two opposite copies are internal, not cap edges.
+    for (usize i = 0; i < rim.size();) {
+        const auto twin = std::find_if(rim.begin() + i + 1, rim.end(), [&](Edge e) {
+            return e.from == rim[i].to && e.to == rim[i].from;
+        });
+        if (twin == rim.end()) {
+            ++i;
+        } else {
+            rim.erase(twin);
+            rim.erase(rim.begin() + i);
         }
     }
-    hull.faces.clear();
+    // A rounded common vertex can expose another tiny loop touching the main
+    // one. Close each cycle separately rather than joining them with a spike.
+    // If welding collapsed the whole cut, all edges already have twins.
+    Face path;
+    while (!rim.empty()) {
+        const auto next = path.empty() ? rim.front().from : path.back();
+        auto edge = std::find_if(rim.begin(), rim.end(), [next](const Edge& e) {
+            return e.from == next;
+        });
+        HX_CHECK(edge != rim.end());
+        if (path.empty()) {
+            path.push_back(next);
+        }
+        const auto end = edge->to;
+        *edge = rim.back();
+        rim.pop_back();
+        const auto cycle = std::find(path.begin(), path.end(), end);
+        if (cycle == path.end()) {
+            path.push_back(end);
+        } else {
+            HX_CHECK(path.end() - cycle >= 3);
+            hull.faces.emplace_back(cycle, path.end());
+            if (cycle == path.begin()) {
+                path.clear();
+            } else {
+                path.erase(cycle + 1, path.end());
+            }
+        }
+    }
+    HX_CHECK(path.empty());
 }
 
-bool contains(const ConvexHulld& bounds, Vec3d site) {
+bool contains(const ConvexPolyhedrond& bounds, Vec3d site) {
     for (const auto& face : bounds.faces) {
         Vec3d normal{};
         for (usize i = 2; i < face.size(); ++i) {
@@ -138,7 +186,7 @@ bool contains(const ConvexHulld& bounds, Vec3d site) {
     return !bounds.faces.empty();
 }
 
-f64 radius_squared(const ConvexHulld& hull, Vec3d site) {
+f64 radius_squared(const ConvexPolyhedrond& hull, Vec3d site) {
     f64 result = 0;
     for (const auto& face : hull.faces) {
         for (auto v : face) {
@@ -150,7 +198,7 @@ f64 radius_squared(const ConvexHulld& hull, Vec3d site) {
 
 }
 
-ConvexHulld box_hull(Aabbd bounds) {
+ConvexPolyhedrond box_hull(const Aabbd& bounds) {
     const auto [a, g] = bounds;
     if (a.x >= g.x || a.y >= g.y || a.z >= g.z) {
         return {};
@@ -161,14 +209,14 @@ ConvexHulld box_hull(Aabbd bounds) {
              {d, h, g, c}, {a, e, h, d}, {b, c, g, f}}};
 }
 
-ConvexHulld clip_convex(ConvexHulld hull, Planed plane) {
+ConvexPolyhedrond clip_convex(ConvexPolyhedrond hull, const Planed& plane) {
     clip(hull, {plane.normal, {}, plane.distance_m});
     return hull;
 }
 
-std::vector<ConvexHulld> voronoi_cells(std::span<const Vec3d> points_m,
-                                      const ConvexHulld& bounds) {
-    std::vector<ConvexHulld> cells(points_m.size());
+std::vector<ConvexPolyhedrond> voronoi_cells(std::span<const Vec3d> points_m,
+                                            const ConvexPolyhedrond& bounds) {
+    std::vector<ConvexPolyhedrond> cells(points_m.size());
     std::vector<usize> sites;
     for (usize i = 0; i < points_m.size(); ++i) {
         if (contains(bounds, points_m[i]) &&
@@ -204,7 +252,7 @@ std::vector<ConvexHulld> voronoi_cells(std::span<const Vec3d> points_m,
     return cells;
 }
 
-std::vector<ConvexHulld> voronoi_cells(std::span<const Vec3d> points_m, Aabbd bounds) {
+std::vector<ConvexPolyhedrond> voronoi_cells(std::span<const Vec3d> points_m, const Aabbd& bounds) {
     return voronoi_cells(points_m, box_hull(bounds));
 }
 

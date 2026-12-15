@@ -13,7 +13,7 @@ namespace {
 constexpr Aabbd cube{{0, 0, 0}, {1, 1, 1}};
 
 // Hash the logical output stream, not allocator state or host byte order.
-u64 digest(const std::vector<ConvexHulld>& cells) {
+u64 digest(const std::vector<ConvexPolyhedrond>& cells) {
     u64 hash = 14695981039346656037ull;
     auto mix = [&](u64 word) { hash = (hash ^ word) * 1099511628211ull; };
     for (const auto& cell : cells) {
@@ -30,7 +30,7 @@ u64 digest(const std::vector<ConvexHulld>& cells) {
     return hash;
 }
 
-f64 volume_m3(const ConvexHulld& hull) {
+f64 volume_m3(const ConvexPolyhedrond& hull) {
     f64 sum = 0;
     for (const auto& face : hull.faces) {
         for (usize i = 2; i < face.size(); ++i) {
@@ -40,7 +40,7 @@ f64 volume_m3(const ConvexHulld& hull) {
     return sum / 6;
 }
 
-void check_cell(const ConvexHulld& hull, Vec3d seed) {
+void check_cell(const ConvexPolyhedrond& hull, Vec3d seed) {
     REQUIRE(hull.faces.size() >= 4);
     for (const auto& face : hull.faces) {
         REQUIRE(face.size() >= 3);
