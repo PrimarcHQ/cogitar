@@ -11,7 +11,7 @@ Cogitar is a C++23 math (maths) library with SIMD vectors, matrices and quaterni
 ## Why Cogitar
 
 - `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2` and `pow` in f32 and f64, and f32 `exp` and `log`, are correctly rounded. f64 `exp` and `log` are not.
-- Results are bit-identical on Linux, macOS and Windows, and across the scalar, NEON, SSE4.2, AVX2 and AVX-512 kernels.
+- Results are bit-identical on Linux, macOS and Windows, and across the scalar, NEON, SSE4.2, AVX2 and AVX-512 kernels. The library builds with floating-point contraction and fast-math off, so no result depends on fused multiply-add, and the functions keep no mutable state, so threads cannot change a result.
 - The opt-in `hx::math::fast` namespace trades exactness for speed ([f32](docs/fast-f32.md), [f64](docs/fast-f64.md)).
 
 The exact limits are in the [release notes](CHANGELOG.md).
@@ -25,6 +25,7 @@ The exact limits are in the [release notes](CHANGELOG.md).
 - [Packed integer vectors, grid arithmetic and lane masks](docs/integer-vectors.md)
 - Reversed-Z cameras for Vulkan and Metal, and origin rebasing for large worlds
 - Geometry: ray and overlap tests, a dynamic AABB tree, 3D convex hulls, triangulation
+- Convex hulls that build in caller-provided storage, with no heap allocation
 - Batch transforms, skinning and frustum culling
 - Transcendentals in scalar and span forms
 - SIMD kernels chosen at runtime
@@ -39,7 +40,7 @@ auto distance = hx::math::length(hx::math::Vec3{3, 4, 0}); // 5
 With an installed package on `CMAKE_PREFIX_PATH`:
 
 ```cmake
-find_package(cogitar 1.2 CONFIG REQUIRED)
+find_package(cogitar 1.3 CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE cogitar::cogitar)
 ```
 
