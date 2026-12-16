@@ -72,7 +72,11 @@ quat_sincos_f32_cold(f32 half_angle) noexcept {
     const f32 half_angle = angle_rad * 0.5f;
 #if defined(HX_FP_CONTRACT_OFF) && !defined(COGITAR_STRICT_OUT_OF_LINE) && \
     !defined(__FAST_MATH__) && !defined(__ASSOCIATIVE_MATH__) && !defined(__RECIPROCAL_MATH__)
-    if (HX_EXPECT(detail::abs_f32(half_angle) <= 0.55f, 1)) {
+    // An integer compare on the magnitude bits: GCC and MSVC lower a float `<=` to comiss, which
+    // raises FE_INVALID on a quiet NaN that the separate sin and cos calls leave clear.
+    if (HX_EXPECT((HX_BIT_CAST(u32, half_angle) & detail::f32_sign_clear_mask) <=
+                      HX_BIT_CAST(u32, 0.55f),
+                  1)) {
         const f64 r = static_cast<f64>(half_angle);
         const f64 z = r * r;
 #if defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
