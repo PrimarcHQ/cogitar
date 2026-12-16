@@ -1,13 +1,16 @@
 # Fast f64 functions: accuracy and speed
 
 Use `cogitar/math/fast_transcendental.hpp` outside simulation only. The spans
-share the ordinary ISA selector and have their own kernel table. FMA is explicit
-on NEON, AVX2 and AVX-512; contraction remains off and scalar and SSE4.2 are
-unfused. Results assume round-to-nearest and gradual underflow. Mixed blocks
+share the ordinary ISA selector and have their own kernel table. All fast f64
+scalar and SIMD kernels run unfused (zero explicit FMA across scalar, SSE4.2,
+AVX2, AVX-512 and NEON) and share `include/cogitar/math/detail/fast_f64_polynomials.inc`,
+so scalar and every SIMD tier produce bit-identical results. Contraction remains
+off. Results assume round-to-nearest and gradual underflow. Mixed blocks
 use scalar fast entries; inputs outside the fast domain use ordinary Cogitar.
 
 Opt in explicitly for **each precision**. For example, `hx::math::fast::sin(1.0)`
-calls the unfused f64 approximation (`cogitar_fast64_scalar_sin`), whereas
+calls the inlined unfused f64 approximation (or `cogitar_fast64_scalar_sin` when
+`COGITAR_FAST_F64_OUT_OF_LINE` is defined), whereas
 `hx::math::sin(1.0)` always calls ordinary Cogitar. Selecting fast f32 overloads
 or fast matrix multiplication does not switch f64 scalar or span calls.
 
@@ -179,3 +182,33 @@ other tiers.
 | exp | 1 | 1 | 1 |
 | log | 2 | 2 | 2 |
 | pow | 2 | 2 | 1 |
+
+## Zero-FMA unification, inline scalar, Estrin tan, and exp/pow split (2026-12-16)
+
+All explicit FMA instructions were removed from the NEON, AVX2 and AVX-512 fast f64
+kernels, and the scalar fast f64 functions are now inlined through the shared unfused
+header `include/cogitar/math/detail/fast_f64_polynomials.inc` (with the same
+`__FAST_MATH__`, `__ASSOCIATIVE_MATH__` and `__RECIPROCAL_MATH__` guards as fast f32;
+consumers must not pass `-fassociative-math` or `-freciprocal-math`, or must define
+`COGITAR_FAST_F64_OUT_OF_LINE`):
+
+- `sin` and `cos` reduce modulo π (half-integer shifted for `cos`) and share a single
+  9-term odd minimax polynomial (`sin_poly9`) evaluated via Estrin's scheme.
+- `tan` retains the 15-term minimax polynomial on `[0, π/4]` from the table above,
+  evaluated via 4-level Estrin (`z`, `z²`, `z⁴`, `z⁸`) so every tier stays within 3 ULP.
+- `fast::exp(f64)` (both scalar and `std::span`) forwards directly to strict
+  `hx::math::exp(f64)` (unfused Arm table algorithm), giving 0 ULP distance from ordinary
+  Cogitar on every tier.
+- The exact-integer `[6/6]` Padé exponential (`exp_impl` in `fast_f64_polynomials.inc`)
+  is reached only through `fast::pow(f64)`.
+
+Linux x86-64 Release sweeps (`cogitar_sweep_fast_f64 <fn> 536870912`, i.e. 2²⁹ stratified
+samples plus all hard cases per function) on `scalar`, `sse42` and `avx2` (`avx512` skipped
+with exit 77 on Zen 3) all exited 0 with identical maxima across every tier (a full 2³²
+scalar sweep of `tan` also exited 0):
+
+| Function | Sampled + hard cases | Scalar max | SSE4.2 max | AVX2 max | First argmax |
+|---|---:|---:|---:|---:|---|
+| tan | 536,870,912 + 729,178 | 3 | 3 | 3 | `-0x1.1476d1e1e7bc2p+4` |
+| exp | 536,870,912 + 114,703 | 0 | 0 | 0 | `0x0p+0` |
+| pow | 536,870,912 + 540,771 | 2 | 2 | 2 | `(0x1.0000000000179p-1, 0x1.cp-2)` |
