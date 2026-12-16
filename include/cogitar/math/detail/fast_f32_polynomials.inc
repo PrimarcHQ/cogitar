@@ -180,7 +180,8 @@ HX_FAST_F32_INLINE ff eval_atan(ff x) {
 }
 
 HX_FAST_F32_INLINE ff atan_unit(ff r) {
-    // 7-term odd minimax residual on [0, 1] evaluated via a balanced Estrin tree (<= 3 ULP).
+    // 7-term odd minimax residual on [0, 1] evaluated via a balanced Estrin tree
+    // (<= 3 ULP for atan on [0, 1]; fast atan2 measures <= 4 ULP across normal pairs).
     const ff z = f_sqr_vec(r);
     const ff z2 = f_sqr_vec(z);
     const ff z4 = f_sqr_vec(z2);

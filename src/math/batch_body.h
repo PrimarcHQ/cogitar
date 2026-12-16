@@ -2,7 +2,10 @@
 per-ISA vector layer.
 
 Every kernel runs unfused (zero FMA) and matches the scalar function bit for bit across all
-inputs and SIMD tiers. Algorithms and tables come from CORE-MATH (Copyright (c) 2022-2026
+inputs and SIMD tiers. Unlike the scalar CORE-MATH FMA paths, the binary64 kernels replace FMA
+double-double steps with exact Veltkamp-Dekker products (exact_mul / exact_mul_short) and
+re-checked unfused rounding margins; any lane that cannot be proved correctly rounded falls back
+to the scalar function. Algorithms and tables come from CORE-MATH (Copyright (c) 2022-2026
 Alexei Sibidanov and Paul Zimmermann, MIT) and Arm Optimized Routines (Copyright (c) 2018-2023
 Arm Limited, MIT); see THIRD_PARTY_NOTICES.md.
 
@@ -438,6 +441,11 @@ static inline vd sincos_finish(vd fh, vd fl, vu sbit, vm special, vm *slow) {
     const vd sign = d_select(u_eq(sbit, u_splat(1)), d_splat(-1.0), d_splat(1.0));
     fh = d_mul(sign, fh);
     fl = d_mul(sign, fl);
+    // Error bound without FMA: CORE-MATH's 0x1.dep-64 (~1.01e-19) covers truncation (~2^-66.5)
+    // and double-double rounding (< 2^-65). Here Veltkamp-Dekker exact_mul reproduces fma(a,b,-ab)
+    // exactly; the two 21-bit pi/2^13 parts multiply |k| < 2^31 exactly without FMA, leaving only
+    // the third tail term (-0x1.18469898cc517p-57 * k), which adds <= 0.5 ulp(|k|*2^-57) < 2^-79.7
+    // (15+ bits below eps), and unfused low-order sh/ch polynomial rounding (< 2^-74).
     const vd eps = d_splat(0x1.dep-64);
     const vd lb = d_add(fh, d_sub(fl, eps)), ub = d_add(fh, d_add(fl, eps));
     *slow = m_or(special, d_ne(lb, ub));
@@ -550,6 +558,10 @@ static inline vd tan_f64_core(vd x, vm *slow) {
     const vd sign = d_select(u_eq(neg, u_splat(1)), d_splat(-1.0), d_splat(1.0));
     t.h = d_mul(t.h, sign);
     t.l = d_mul(t.l, sign);
+    // Error bound without FMA: CORE-MATH's 0x1.1ap-66 (~1.49e-20) covers reduction, polynomial and
+    // division error. Replacing scalar FMA with exact Veltkamp-Dekker exact_mul adds zero error to
+    // the high/low product splits; the remaining unfused low-order accumulations (red.l, u.l, s.l,
+    // tan_even_odd_poly, divide_dd) add ~2^-73 relative rounding error (7 bits below 0x1.1ap-66).
     const vd err = d_mul(t.h, d_splat(0x1.1ap-66));
     const vd left = d_add(t.h, d_sub(t.l, err)), right = d_add(t.h, d_add(t.l, err));
     *slow = m_or(special, d_ne(left, right));

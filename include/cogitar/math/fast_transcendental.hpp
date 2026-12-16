@@ -7,9 +7,13 @@
 #include <cmath>
 #include <span>
 
+// Inline fast arithmetic assumes IEEE round-to-nearest-even without reassociation or reciprocal
+// approximation. Consumers must not pass -ffast-math, -fassociative-math or -freciprocal-math
+// (Clang does not define predefined macros for the latter two individually); define
+// COGITAR_FAST_F32_OUT_OF_LINE / COGITAR_FAST_F64_OUT_OF_LINE to opt out of inline paths.
 #ifndef COGITAR_FAST_F32_OUT_OF_LINE
-#ifdef __FAST_MATH__
-#error "Cogitar fast f32 requires fast-math off; use COGITAR_FAST_F32_OUT_OF_LINE to opt out."
+#if defined(__FAST_MATH__) || defined(__ASSOCIATIVE_MATH__) || defined(__RECIPROCAL_MATH__)
+#error "Cogitar fast f32 requires IEEE arithmetic (no fast/associative/reciprocal-math); use COGITAR_FAST_F32_OUT_OF_LINE to opt out."
 #endif
 #if defined(HX_FP_CONTRACT_OFF) || (defined(__clang__) && defined(HX_CPU_X86))
 #define HX_FAST_F32_USE_INLINE
@@ -21,8 +25,8 @@
 #endif
 
 #ifndef COGITAR_FAST_F64_OUT_OF_LINE
-#ifdef __FAST_MATH__
-#error "Cogitar fast f64 requires fast-math off; use COGITAR_FAST_F64_OUT_OF_LINE to opt out."
+#if defined(__FAST_MATH__) || defined(__ASSOCIATIVE_MATH__) || defined(__RECIPROCAL_MATH__)
+#error "Cogitar fast f64 requires IEEE arithmetic (no fast/associative/reciprocal-math); use COGITAR_FAST_F64_OUT_OF_LINE to opt out."
 #endif
 #if defined(HX_FP_CONTRACT_OFF) || (defined(__clang__) && defined(HX_CPU_X86))
 #define HX_FAST_F64_USE_INLINE

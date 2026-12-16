@@ -116,15 +116,23 @@ HX_FAST_F64_INLINE ff eval_tan(ff x) {
     const ff z = f_sqr_vec(r);
     const ff z2 = f_sqr_vec(z);
     const ff z4 = f_sqr_vec(z2);
-    // [3/4] Chebyshev rational on [-pi/4, pi/4]: shares the single division with odd quadrants.
-    const ff p0 = f_madd_vec(f_splat(-0x1.1127ce4471426p-3), z, f_splat(1.0));
-    const ff p1 = f_madd_vec(f_splat(-0x1.2b7013dc08874p-16), z, f_splat(0x1.c0cc7e6a4fbd5p-9));
-    const ff rp = f_mul_vec(r, f_madd_vec(p1, z2, p0));
-    const ff q0 = f_madd_vec(f_splat(-0x1.dde93c778df68p-2), z, f_splat(1.0));
-    const ff q1 = f_madd_vec(f_splat(-0x1.46d15249624d4p-12), z, f_splat(0x1.a46cf46d0be77p-6));
-    const ff qv = f_madd_vec(f_splat(0x1.0b1c23ba1dbf0p-21), z4, f_madd_vec(q1, z2, q0));
-    const ff num = f_select(q.odd, f_neg(qv), rp);
-    const ff den = f_select(q.odd, rp, qv);
+    const ff z8 = f_sqr_vec(z4);
+    // 15-term minimax polynomial on [0, pi/4] evaluated via 4-level Estrin (<= 3 ULP unfused).
+    const ff p0 = f_madd_vec(f_splat(0x1.1111111111099p-3), z, f_splat(0x1.5555555555555p-2));
+    const ff p1 = f_madd_vec(f_splat(0x1.664f487d825e1p-6), z, f_splat(0x1.ba1ba1ba29c21p-5));
+    const ff p2 = f_madd_vec(f_splat(0x1.d6d3944502de5p-9), z, f_splat(0x1.226e3662c71bfp-7));
+    const ff p3 = f_madd_vec(f_splat(0x1.351b7f935bf85p-11), z, f_splat(0x1.7da7fa99fca91p-10));
+    const ff p4 = f_madd_vec(f_splat(0x1.796ce0408401dp-14), z, f_splat(0x1.f9e369939f5edp-13));
+    const ff p5 = f_madd_vec(f_splat(-0x1.718e379a38137p-17), z, f_splat(0x1.d24dfe20bc85cp-15));
+    const ff p6 = f_madd_vec(f_splat(-0x1.3347cc60aa3fdp-16), z, f_splat(0x1.3251e75204829p-15));
+    const ff q0 = f_madd_vec(p1, z2, p0);
+    const ff q1 = f_madd_vec(p3, z2, p2);
+    const ff q2 = f_madd_vec(p5, z2, p4);
+    const ff q3 = f_madd_vec(f_splat(0x1.1ca765e4c003ap-17), z2, p6);
+    const ff p = f_madd_vec(f_madd_vec(q3, z4, q2), z8, f_madd_vec(q1, z4, q0));
+    const ff t = f_madd_vec(p, f_mul_vec(z, r), r);
+    const ff num = f_select(q.odd, f_splat(-1.0), t);
+    const ff den = f_select(q.odd, t, f_splat(1.0));
     return f_flip_sign(f_div(num, den), x);
 }
 

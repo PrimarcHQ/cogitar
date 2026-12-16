@@ -10,6 +10,7 @@
 #include <cmath>
 
 #if defined(HX_FP_CONTRACT_OFF) && !defined(COGITAR_STRICT_OUT_OF_LINE) && \
+    !defined(__FAST_MATH__) && !defined(__ASSOCIATIVE_MATH__) && !defined(__RECIPROCAL_MATH__) && \
     defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
 #include <immintrin.h>
 extern "C" {
@@ -72,6 +73,7 @@ namespace detail {
 [[nodiscard]] Quatd slerp_f64_fallback(const Quatd& unit_a, const Quatd& unit_b, f64 t) noexcept;
 
 #if defined(HX_FP_CONTRACT_OFF) && !defined(COGITAR_STRICT_OUT_OF_LINE) && \
+    !defined(__FAST_MATH__) && !defined(__ASSOCIATIVE_MATH__) && !defined(__RECIPROCAL_MATH__) && \
     defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
 #if defined(__clang__) && !defined(_WIN32)
 [[gnu::noinline, gnu::cold, clang::preserve_all]] [[nodiscard]] inline Quatd
@@ -129,6 +131,7 @@ HX_FORCE_INLINE __m128d slerp_mul_dd_pd(__m128d xh, __m128d xl, __m128d ch, __m1
 // interpolation rather than the exact arc. At zero dot (180 degrees), the stored signs
 // choose the arc, unlike transform slerp's sign-independent tie break.
 #if defined(HX_FP_CONTRACT_OFF) && !defined(COGITAR_STRICT_OUT_OF_LINE) && \
+    !defined(__FAST_MATH__) && !defined(__ASSOCIATIVE_MATH__) && !defined(__RECIPROCAL_MATH__) && \
     defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
 [[nodiscard]] HX_FORCE_INLINE Quatd slerp(const Quatd& unit_a, const Quatd& unit_b, f64 t) noexcept {
     const f64 dot_a = dot(unit_a, unit_a);
@@ -145,8 +148,8 @@ HX_FORCE_INLINE __m128d slerp_mul_dd_pd(__m128d xh, __m128d xl, __m128d ch, __m1
     (void)dot_b;
     const bool valid = true;
 #endif
-    if (HX_EXPECT(!valid || one_minus <= static_cast<f64>(slerp_near_parallel_one_minus_dot) ||
-                      abs_cos <= 0x1p-15 || abs_cos >= 1.0,
+    if (HX_EXPECT(!valid || !(one_minus > static_cast<f64>(slerp_near_parallel_one_minus_dot)) ||
+                      !(abs_cos > 0x1p-15 && abs_cos < 1.0),
                   0)) {
         return detail::slerp_f64_cold(unit_a, unit_b, t);
     }
@@ -205,7 +208,7 @@ HX_FORCE_INLINE __m128d slerp_mul_dd_pd(__m128d xh, __m128d xl, __m128d ch, __m1
 
     const f64 ang_a = (1.0 - t) * omega_lb;
     const f64 ang_b = t * omega_lb;
-    if (HX_EXPECT(ang_a < 0x1p-26 || ang_b < 0x1p-26, 0)) {
+    if (HX_EXPECT(!(ang_a >= 0x1p-26 && ang_b >= 0x1p-26), 0)) {
         return detail::slerp_f64_cold(unit_a, unit_b, t);
     }
 

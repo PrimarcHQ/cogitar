@@ -8,7 +8,11 @@
 
 #include <span>
 
-#if defined(HX_FP_CONTRACT_OFF) && !defined(COGITAR_STRICT_OUT_OF_LINE) && !defined(__FAST_MATH__)
+// Inline strict paths require strict IEEE arithmetic with contraction off: consumers must not pass
+// -ffast-math, -fassociative-math or -freciprocal-math (Clang exposes no macro for the latter two
+// individually; define COGITAR_STRICT_OUT_OF_LINE to force out-of-line calls).
+#if defined(HX_FP_CONTRACT_OFF) && !defined(COGITAR_STRICT_OUT_OF_LINE) && \
+    !defined(__FAST_MATH__) && !defined(__ASSOCIATIVE_MATH__) && !defined(__RECIPROCAL_MATH__)
 #define HX_STRICT_USE_INLINE
 #include "cogitar/math/detail/strict_f32.hpp"
 #endif
