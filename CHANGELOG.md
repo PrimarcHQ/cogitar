@@ -33,6 +33,39 @@
   inline-versus-fallback sweep (`cogitar_sweep_inline_vs_fallback`), and fixed-input tests
   pinning every patched `strict_f32` hard-to-round exception.
 
+## 1.4.0
+
+### API additions
+
+- **Convex clipping:** `<cogitar/math/convex_clip.hpp>` adds `clip_convex`, which
+  keeps the nonpositive side of a `Planed` on a `ConvexPolyhedrond`, and
+  `voronoi_cells`, which builds bounded Voronoi cells for a span of `Vec3d` seeds
+  inside a `ConvexPolyhedrond` or an `Aabbd`. `box_hull` builds a hull from a
+  box. All of it is double precision and uses no FMA. Cells follow seed order;
+  duplicate and exterior seeds get empty slots and do not cut other cells.
+- **2D maths:** `Rot2` stores a rotation as cosine and sine, with
+  `rot2_from_angle` (radians), `integrate`, `mul`, `inv_mul`, `inverse`,
+  `rotate`, `inv_rotate`, `relative_angle` (signed, wrapped to [-pi, pi]) and
+  `nlerp`. Composition does not renormalise. `Transform2` and `Transform2d`
+  hold a translation and a `Rot2`, with `transform_point` and
+  `inv_transform_point`; in `Transform2d` the translation stays double until
+  the subtraction. `Aabb2` adds `aabb_union`, `overlaps`, `contains` (point or
+  box) and `perimeter`.
+- **2x2 matrices:** `Mat2` is column-major, with `operator*`, `inverse` (traps on
+  a singular matrix or an unrepresentable inverse), `try_inverse` (returns
+  `std::nullopt` instead), `inverse_or_zero` and `solve` (both give zero for a
+  singular matrix). Intermediates are double, so tiny invertible blocks are
+  not mistaken for singular ones.
+- **2D vector forms:** `left_perp`, `right_perp`, and `cross` for two `Vec2`
+  values, a `Vec2` and a scalar, and a scalar and a `Vec2`.
+
+### Known limits
+
+- `voronoi_cells` sorts neighbours nearest-first for every seed, so it costs
+  O(N^2 log N): about 20 ms at 512 seeds on a Ryzen 7 5700G. That suits offline
+  cooks. A spatial index is a planned follow-up and must keep the input-index
+  tie break.
+
 ## 1.3.0
 
 ### API additions

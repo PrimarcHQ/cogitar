@@ -16,12 +16,13 @@ add_executable(cogitar_unit
     unit/math/test_f64_types.cpp unit/math/test_f64_replay.cpp unit/math/test_sin_pair.cpp
     unit/math/test_veci.cpp
     unit/math/test_f64_matrix_conventions.cpp
-    unit/math/test_mat3.cpp
+    unit/math/test_mat3.cpp unit/math/test_rot2.cpp
     unit/math/test_euler.cpp
     unit/math/test_inverse_trigonometric.cpp
     unit/math/test_fp_determinism.cpp unit/math/fp_oracle.cpp
     unit/math/test_geometry.cpp unit/math/test_geometry_reference.cpp unit/math/test_bvh.cpp
     unit/math/test_obb.cpp
+    unit/math/test_convex_clip.cpp
     unit/math/test_convex_hull.cpp unit/math/test_convex_hull_digests.cpp
     unit/math/test_triangulation.cpp
     unit/math/test_tan.cpp unit/math/test_projection.cpp unit/math/test_camera_projections.cpp

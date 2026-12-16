@@ -8,7 +8,7 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR AND NOT CMAKE_TOOLCHAIN_FI
         find_program(CMAKE_CXX_COMPILER NAMES clang++ REQUIRED)
     endif()
 endif()
-project(cogitar VERSION 1.3.0 LANGUAGES C CXX)
+project(cogitar VERSION 1.4.0 LANGUAGES C CXX)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 include(GNUInstallDirs)
@@ -134,10 +134,12 @@ add_library(hx_base STATIC ${cogitar_base_sources} src/base/assert.cpp src/base/
 add_library(cogitar::base ALIAS hx_base)
 set_target_properties(hx_base PROPERTIES EXPORT_NAME base CXX_EXTENSIONS NO POSITION_INDEPENDENT_CODE YES)
 add_library(cogitar STATIC
+    src/math/convex_clip.cpp
     src/math/convex_hull.cpp src/math/convex_hull_builder.cpp src/math/convex_hull_merge.cpp
     src/math/bvh.cpp src/math/dispatch.cpp src/math/eigen.cpp src/math/geometry.cpp src/math/matrix.cpp src/math/quat.cpp
     src/math/obb.cpp
     src/math/quatd.cpp
+    src/math/rot2.cpp
     src/math/euler.cpp
     src/math/inverse_trigonometric.cpp src/math/pow.cpp src/math/projection.cpp
     src/math/scalar_kernels.cpp src/math/transcendental.cpp src/math/triangulation.cpp src/math/world_position.cpp

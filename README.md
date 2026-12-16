@@ -24,7 +24,8 @@ The exact limits are in the [release notes](CHANGELOG.md).
 - [Euler angles](docs/euler.md) in all six axis orders
 - [Packed integer vectors, grid arithmetic and lane masks](docs/integer-vectors.md)
 - Reversed-Z cameras for Vulkan and Metal, and origin rebasing for large worlds
-- Geometry: ray and overlap tests, a dynamic AABB tree, 3D convex hulls, triangulation
+- Geometry: ray and overlap tests, a dynamic AABB tree, 3D convex hulls, triangulation, convex clipping and Voronoi cells
+- 2D rotations, transforms, boxes and 2x2 matrices
 - Convex hulls that build in caller-provided storage, with no heap allocation
 - Batch transforms, skinning and frustum culling
 - Transcendentals in scalar and span forms
@@ -40,7 +41,7 @@ auto distance = hx::math::length(hx::math::Vec3{3, 4, 0}); // 5
 With an installed package on `CMAKE_PREFIX_PATH`:
 
 ```cmake
-find_package(cogitar 1.3 CONFIG REQUIRED)
+find_package(cogitar 1.4 CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE cogitar::cogitar)
 ```
 
@@ -57,7 +58,7 @@ Or fetch the source:
 ```cmake
 include(FetchContent)
 FetchContent_Declare(cogitar GIT_REPOSITORY https://github.com/PrimarcHQ/cogitar.git
-    GIT_TAG v1.3.0)
+    GIT_TAG v1.4.0)
 FetchContent_MakeAvailable(cogitar)
 target_link_libraries(my_app PRIVATE cogitar::cogitar)
 ```
