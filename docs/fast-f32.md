@@ -217,8 +217,10 @@ coefficients to binary32 and evaluating via Estrin's scheme:
 | `(log(1 + u) - u) / u²` (division-free, exact `u = fraction - 1`) | `√2/2 - 1 <= u <= √2 - 1` | 9 |
 
 On the call-free inline scalar paths (`asin`, `acos`, `atan`, `log`), GCC uses
-`__builtin_assoc_barrier`, Clang uses `__builtin_canonicalizef` (since Clang
-does not expose `__builtin_assoc_barrier`), and native MSVC uses the unfused
+`__builtin_assoc_barrier`, Clang on x86 uses an empty inline-assembly register
+barrier (Clang has no `__builtin_assoc_barrier`, and SLP-packed
+`__builtin_canonicalizef` crashes Clang 20 and 22 on x86), so these paths
+auto-vectorize under Clang only with contraction off, and native MSVC uses the unfused
 out-of-line scalar kernel. All SIMD divisions use IEEE correctly rounded
 `div_ps`. Pass an optional sample cap to `cogitar_sweep_fast_f32` (for example
 `cogitar_sweep_fast_f32 16777216`) for strided runs under emulation; omitting
