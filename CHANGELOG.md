@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 1.5.1
 
 ### Fixes & hardening
 
@@ -54,7 +54,7 @@
 ### Known limits
 
 - Loops over f32 `log`, `asin`, `acos` and `atan` and f64 `asin`, `acos` and `atan` do not
-  auto-vectorise in consumer builds that enable FP contraction. The fix is planned for 1.5.1.
+  auto-vectorise in consumer builds that enable FP contraction. Fixed in 1.5.1.
 
 ## 1.4.0
 
