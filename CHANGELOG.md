@@ -1,5 +1,38 @@
 # Release notes
 
+## Unreleased
+
+### Speed-ups
+
+- **Zero-FMA fast transcendentals:** Fast f32 and f64 scalar and SIMD paths now share
+  unfused kernels (`fast_f32_polynomials.inc` and `fast_f64_polynomials.inc`) with zero
+  explicit FMA across scalar, SSE4.2, AVX2, AVX-512 and NEON. Fast f32 `tan` uses an
+  exact-integer `[5/4]` Padé rational and `atan2` uses a 7-term Estrin polynomial; fast f64
+  `tan` evaluates the 15-term minimax polynomial via 4-level Estrin; `fast::exp(f64)` forwards
+  to strict `math::exp`, while the exact-integer `[6/6]` Padé exponential serves `fast::pow(f64)`.
+  Fast f64 scalar paths are inlined alongside fast f32.
+- **Zero-FMA strict batch and inline scalar transcendentals:** All 20 strict f32 and f64
+  `std::span` batch kernels now run unfused (zero FMA) across every SIMD tier using leaf loops,
+  exact Veltkamp-Dekker binary64 products, and transposed table loads in place of gathers.
+  Under `HX_FP_CONTRACT_OFF`, strict f32 `exp`, `log`, `asin`, `acos`, `atan`, `atan2`, `pow`
+  and Arm f64 `exp`/`log` inline with cold fallbacks, while vendored binary64 `cos`, `asin`,
+  `acos` and `atan` return canonical quiet NaN directly to enable tail calls.
+- **Linear maps and quaternions:** Added AVX2 inline `Mat4x4d::inverse` and `Quatd::slerp`
+  (packed `sqrt`/`div` and 2-lane `sin_pair`), 6-term SSE2 `quat_from_axis_angle`, 3-addsub
+  `Quat` multiply, and a constant unit-`w` skip in `Mat4x4 * Vec4` while preserving all
+  bit-identical simulation results and replay digests.
+
+### Fixes & hardening
+
+- **FP contraction and non-IEEE flags:** Public headers now check for `__ASSOCIATIVE_MATH__`
+  and `__RECIPROCAL_MATH__` alongside `__FAST_MATH__` and document that `-fassociative-math`
+  and `-freciprocal-math` must not be enabled on inline consumers.
+- **Quaternion slerp:** Hardened the `Quatd::slerp` fast-path gate against NaN inputs even
+  when `HX_ASSERT_LEVEL=0`.
+- **Tests:** Added `-march=x86-64-v3` consumer coverage (`cogitar_v3_consumer`), an opt-in
+  inline-versus-fallback sweep (`cogitar_sweep_inline_vs_fallback`), and fixed-input tests
+  pinning every patched `strict_f32` hard-to-round exception.
+
 ## 1.3.0
 
 ### API additions
