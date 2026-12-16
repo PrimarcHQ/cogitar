@@ -18,10 +18,6 @@ f32 canonical_nan(f32 value) noexcept {
     return std::isnan(value) ? std::bit_cast<f32>(u32{0x7fc00000}) : value;
 }
 
-f64 canonical_nan(f64 value) noexcept {
-    return std::isnan(value) ? std::bit_cast<f64>(u64{0x7ff8000000000000}) : value;
-}
-
 }
 
 namespace strict_fallback {
@@ -37,11 +33,11 @@ f64 log(f64 x) noexcept { return hx_arm_log(x); }
 }
 
 f64 sin(f64 x) noexcept {
-    return canonical_nan(HX_SCALAR_KERNEL(sin_f64)(x));
+    return HX_SCALAR_KERNEL(sin_f64)(x);
 }
 
 f64 cos(f64 x) noexcept {
-    return canonical_nan(HX_SCALAR_KERNEL(cos_f64)(x));
+    return HX_SCALAR_KERNEL(cos_f64)(x);
 }
 
 f64 tan(f64 x) noexcept {

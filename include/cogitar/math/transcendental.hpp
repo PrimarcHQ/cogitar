@@ -42,9 +42,6 @@ namespace strict_cold {
 #else
 #define HX_STRICT_COLD
 #endif
-HX_STRICT_COLD inline f32 sin(f32 x) noexcept { return strict_fallback::sin(x); }
-HX_STRICT_COLD inline f32 cos(f32 x) noexcept { return strict_fallback::cos(x); }
-HX_STRICT_COLD inline f32 tan(f32 x) noexcept { return strict_fallback::tan(x); }
 HX_STRICT_COLD inline f32 atan2(f32 y, f32 x) noexcept { return strict_fallback::atan2(y, x); }
 HX_STRICT_COLD inline f32 pow(f32 x, f32 y) noexcept { return strict_fallback::pow(x, y); }
 HX_STRICT_COLD inline f64 exp(f64 x) noexcept { return strict_fallback::exp(x); }
@@ -54,20 +51,11 @@ HX_STRICT_COLD inline f64 log(f64 x) noexcept { return strict_fallback::log(x); 
 
 // A fixed NaN encoding keeps varying payloads out of replays.
 // Binary32 and binary64 tan match MPFR on the oracle (correctly rounded).
-[[nodiscard]] HX_FORCE_INLINE f32 sin(f32 x) noexcept {
-    if (HX_EXPECT(detail::abs_f32(x) <= 4096.0f, 1)) return strict_detail::sin_f32_range(x);
-    return strict_cold::sin(x);
-}
-
-[[nodiscard]] HX_FORCE_INLINE f32 cos(f32 x) noexcept {
-    if (HX_EXPECT(detail::abs_f32(x) <= 4096.0f, 1)) return strict_detail::cos_f32_range(x);
-    return strict_cold::cos(x);
-}
-
-[[nodiscard]] HX_FORCE_INLINE f32 tan(f32 x) noexcept {
-    if (HX_EXPECT(detail::abs_f32(x) <= 4096.0f, 1)) return strict_detail::tan_f32_range(x);
-    return strict_cold::tan(x);
-}
+// Scalar f32 sin/cos/tan stay with CORE-MATH's short table paths (lower scalar latency than
+// branched binary64 polynomials); exp/log/asin/acos/atan inline branchlessly and auto-vectorize.
+using strict_fallback::sin;
+using strict_fallback::cos;
+using strict_fallback::tan;
 
 [[nodiscard]] HX_FORCE_INLINE f32 exp(f32 x) noexcept {
     return strict_detail::exp_f32_full(x);

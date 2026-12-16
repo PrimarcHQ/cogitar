@@ -290,6 +290,18 @@ namespace detail {
 #if defined(HX_MATRIX_INLINE_UNFUSED) && defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
 [[gnu::noinline, gnu::cold]] [[nodiscard]] Mat4x4 inverse_f32_fallback(const Mat4x4& m) noexcept;
 
+#if defined(__clang__) && !defined(_WIN32)
+[[gnu::noinline, gnu::cold, clang::preserve_all]] [[nodiscard]] inline Mat4x4
+inverse_f32_fallback_cold(const Mat4x4& m) noexcept {
+    return inverse_f32_fallback(m);
+}
+#else
+[[gnu::noinline, gnu::cold]] [[nodiscard]] inline Mat4x4
+inverse_f32_fallback_cold(const Mat4x4& m) noexcept {
+    return inverse_f32_fallback(m);
+}
+#endif
+
 [[nodiscard]] HX_FORCE_INLINE __m128 inv_mul(__m128 a, __m128 b) noexcept {
     __m128 p = _mm_mul_ps(a, b);
     HX_MATRIX_UNFUSED_BARRIER(p);
@@ -398,7 +410,7 @@ namespace detail {
     const __m128 out_z = _mm_sub_ps(out_sum, out_sum);
     const int out_mask = _mm_movemask_ps(_mm_cmpeq_ps(out_z, _mm_setzero_ps()));
     if (HX_EXPECT((det_mask & out_mask) != 15, 0)) {
-        const Mat4x4 fb = inverse_f32_fallback(m);
+        const Mat4x4 fb = inverse_f32_fallback_cold(m);
         out0 = HX_BIT_CAST(__m128, fb.columns[0]);
         out1 = HX_BIT_CAST(__m128, fb.columns[1]);
         out2 = HX_BIT_CAST(__m128, fb.columns[2]);

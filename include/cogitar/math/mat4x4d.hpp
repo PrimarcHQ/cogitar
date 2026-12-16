@@ -57,6 +57,18 @@ namespace detail {
     !defined(HX_SIMD_FORCE_SCALAR)
 [[gnu::noinline, gnu::cold]] [[nodiscard]] Mat4x4d inverse_f64_fallback(const Mat4x4d& m) noexcept;
 
+#if defined(__clang__) && !defined(_WIN32)
+[[gnu::noinline, gnu::cold, clang::preserve_all]] [[nodiscard]] inline Mat4x4d
+inverse_f64_fallback_cold(const Mat4x4d& m) noexcept {
+    return inverse_f64_fallback(m);
+}
+#else
+[[gnu::noinline, gnu::cold]] [[nodiscard]] inline Mat4x4d
+inverse_f64_fallback_cold(const Mat4x4d& m) noexcept {
+    return inverse_f64_fallback(m);
+}
+#endif
+
 [[nodiscard]] HX_FORCE_INLINE __m256d inv_mul_pd(__m256d a, __m256d b) noexcept {
     __m256d p = _mm256_mul_pd(a, b);
     HX_MATRIX_UNFUSED_BARRIER(p);
@@ -159,7 +171,7 @@ namespace detail {
     const __m256d out_z = _mm256_sub_pd(out_sum, out_sum);
     const int out_mask = _mm256_movemask_pd(_mm256_cmp_pd(out_z, _mm256_setzero_pd(), _CMP_EQ_OQ));
     if (HX_EXPECT((det_mask & out_mask) != 15, 0)) {
-        return inverse_f64_fallback(m);
+        return inverse_f64_fallback_cold(m);
     }
 #endif
     Mat4x4d out;

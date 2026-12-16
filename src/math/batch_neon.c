@@ -6,7 +6,6 @@
 #include <string.h>
 
 #define W 2
-#define BATCH_HAS_FMA 1
 #define BATCH_TARGET
 #define BATCH_NAME(name) cogitar_batch_neon_##name
 typedef float64x2_t vd;
@@ -40,7 +39,6 @@ static inline vu u_load_f32_bits(const float *p) {
     return vmovl_u32(vld1_u32(bits));
 }
 static inline vu u_mul32(vu a, vu b) { return vmull_u32(vmovn_u64(a), vmovn_u64(b)); }
-static inline vd d_fma(vd a, vd b, vd c) { return vfmaq_f64(c, a, b); }
 static inline vd d_roundeven(vd v) { return vrndnq_f64(v); }
 static inline vd d_floor(vd v) { return vrndmq_f64(v); }
 static inline vd d_abs(vd v) { return vabsq_f64(v); }
@@ -59,6 +57,16 @@ static inline vd d_gather(const double *base, vu index) {
 static inline vu d_gather_u(const uint64_t *base, vu index) {
     const vu low = vdupq_n_u64(base[vgetq_lane_u64(index, 0)]);
     return vsetq_lane_u64(base[vgetq_lane_u64(index, 1)], low, 1);
+}
+static inline void d_load_pair(const double *base, vu offset, vd *c0, vd *c1) {
+    const float64x2_t r0 = vld1q_f64(base + vgetq_lane_u64(offset, 0));
+    const float64x2_t r1 = vld1q_f64(base + vgetq_lane_u64(offset, 1));
+    *c0 = vuzp1q_f64(r0, r1);
+    *c1 = vuzp2q_f64(r0, r1);
+}
+static inline void d_load_quad(const double *base, vu offset, vd out[4]) {
+    d_load_pair(base, offset, &out[0], &out[1]);
+    d_load_pair(base + 2, offset, &out[2], &out[3]);
 }
 static inline vm d_ge(vd a, vd b) { return vcgeq_f64(a, b); }
 static inline vm d_le(vd a, vd b) { return vcleq_f64(a, b); }

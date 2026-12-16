@@ -216,32 +216,26 @@ HX_FAST_F64_INLINE ff eval_atan2(ff y, ff x) {
 }
 
 HX_FAST_F64_INLINE ff exp_impl(ff x, int has_high_exponent) {
-    // Reduce modulo ln(2)/2 so |r| <= ln(2)/4 and an 8-term depth-3 Estrin poly suffices.
-    const ff biased = f_add(f_mul_vec(x, f_splat(0x1.71547652b82fep+1)), f_splat(HX_QUOTIENT_BIAS));
+    // Reduce modulo ln(2) and evaluate the exact-integer [6/6] Pade rational (<= 1 ULP unfused).
+    const ff biased = f_add(f_mul_vec(x, f_splat(0x1.71547652b82fep+0)), f_splat(HX_QUOTIENT_BIAS));
     const ff q = f_sub(biased, f_splat(HX_QUOTIENT_BIAS));
-    ff r = f_madd_vec(q, f_splat(-HX_LN2_HALF_HI), x);
-    r = f_madd_vec(q, f_splat(-HX_LN2_HALF_LO), r);
+    ff r = f_madd_vec(q, f_splat(-HX_LN2_HI), x);
+    r = f_madd_vec(q, f_splat(-HX_LN2_LO), r);
     const ff z = f_sqr_vec(r);
     const ff z2 = f_sqr_vec(z);
-    const ff p0 = f_madd_vec(f_splat(0x1.5555555555550p-3), r, f_splat(0x1.fffffffffffe0p-2));
-    const ff p1 = f_madd_vec(f_splat(0x1.1111111128f13p-7), r, f_splat(0x1.5555555596fedp-5));
-    const ff p2 = f_madd_vec(f_splat(0x1.a019fdbe42f9fp-13), r, f_splat(0x1.6c16bc15790cep-10));
-    const ff p3 = f_madd_vec(f_splat(0x1.7211eff4b1e4ep-19), r, f_splat(0x1.a0611c3b5946fp-16));
-    const ff q0 = f_madd_vec(p1, z, p0);
-    const ff q1 = f_madd_vec(p3, z, p2);
-    const ff p = f_madd_vec(q1, z2, q0);
-    ff poly = f_add(f_splat(1.0), f_madd_vec(p, z, r));
-    const fu qb = f_bits(biased);
-    fu exponent = u_shr1(u_add(qb, u_splat(2046)));
-    const fm odd = u_eq(u_and(qb, u_splat(1)), u_splat(1));
-    const fu mantissa = f_bits(f_select(odd, f_from_bits(u_splat(UINT64_C(0x0006a09e667f3bcd))),
-                                        f_from_bits(u_splat(0))));
+    const ff px = f_mul_vec(
+        r, f_madd_vec(f_splat(42.0), z2,
+                      f_madd_vec(f_splat(10080.0), z, f_splat(332640.0))));
+    const ff qx = f_madd_vec(f_add(f_splat(840.0), z), z2,
+                             f_madd_vec(f_splat(75600.0), z, f_splat(665280.0)));
+    ff poly = f_add(f_splat(1.0), f_div(f_add(px, px), f_sub(qx, px)));
+    fu exponent = u_add(f_bits(biased), u_splat(1023));
     if (has_high_exponent) {
-        const fm high = f_le(f_splat(2048.0), q);
+        const fm high = f_le(f_splat(1024.0), q);
         exponent = f_bits(f_select(high, f_from_bits(u_splat(2046)), f_from_bits(exponent)));
         poly = f_select(high, f_add(poly, poly), poly);
     }
-    return f_mul_vec(poly, f_from_bits(u_add(u_shl52(exponent), mantissa)));
+    return f_mul_vec(poly, f_from_bits(u_shl52(exponent)));
 }
 
 HX_FAST_F64_INLINE ff eval_exp(ff x) { return exp_impl(x, 1); }
