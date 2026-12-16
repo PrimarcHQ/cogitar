@@ -103,11 +103,13 @@ HX_FAST_F32_INLINE ff eval_tan(ff x) {
     ff r = f_madd(q, f_splat(-0x1.921f00p0f), a);
     r = f_madd(q, f_splat(-0x1.6a8800p-17f), r);
     r = f_madd(q, f_splat(-0x1.0b4612p-34f), r);
-    const ff z = f_mul_vec(r, r);
+    // One product barrier kind for the whole chain: MSVC's clang-cl 22.1.3 crashed in post-RA
+    // copy expansion when the reduction's register barriers fed canonicalize-fenced products.
+    const ff z = f_mul(r, r);
     // Exact-integer [5/4] Pade rational on [-pi/4, pi/4]: shares one division with odd quadrants.
-    const ff p = f_madd_vec(f_sub(z, f_splat(105.0f)), z, f_splat(945.0f));
-    const ff qv = f_madd_vec(f_madd_vec(f_splat(15.0f), z, f_splat(-420.0f)), z, f_splat(945.0f));
-    const ff rp = f_mul_vec(r, p);
+    const ff p = f_madd(f_sub(z, f_splat(105.0f)), z, f_splat(945.0f));
+    const ff qv = f_madd(f_madd(f_splat(15.0f), z, f_splat(-420.0f)), z, f_splat(945.0f));
+    const ff rp = f_mul(r, p);
     const fm odd = u_eq(u_and(qi, u_splat(1)), u_splat(1));
     const ff num = f_select(odd, f_neg(qv), rp);
     const ff den = f_select(odd, rp, qv);
