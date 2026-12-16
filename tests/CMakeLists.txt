@@ -145,6 +145,49 @@ else()
     endforeach()
 endif()
 
+# The call-free f32 and f64 kernels inlined into array loops, plain and with a clamped input,
+# against the library spans; the f32 consumer above only calls them through function pointers.
+set(cogitar_loop_functions
+    cogitar_loop_asin_f32 cogitar_loop_acos_f32 cogitar_loop_atan_f32 cogitar_loop_log_f32
+    cogitar_clamp_asin_f32 cogitar_clamp_acos_f32 cogitar_clamp_atan_f32 cogitar_clamp_log_f32
+    cogitar_loop_asin_f64 cogitar_loop_acos_f64 cogitar_loop_atan_f64
+    cogitar_clamp_asin_f64 cogitar_clamp_acos_f64 cogitar_clamp_atan_f64)
+list(JOIN cogitar_loop_functions "," cogitar_loop_function_list)
+function(cogitar_fast_loop_consumer mode)
+    set(target cogitar_fast_loop_consumer_${mode})
+    add_executable(${target} unit/math/test_fast_loop_consumer.cpp)
+    target_link_libraries(${target} PRIVATE "$<LINK_ONLY:cogitar::cogitar>")
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/include")
+    target_compile_definitions(${target} PRIVATE "$<TARGET_PROPERTY:cogitar,INTERFACE_COMPILE_DEFINITIONS>")
+    target_compile_features(${target} PRIVATE cxx_std_23)
+    target_compile_options(${target} PRIVATE ${ARGN})
+    set(native FALSE)
+    if(cogitar_x86 AND CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$"
+       AND NOT WIN32 AND NOT CMAKE_CROSSCOMPILING)
+        # FMA hardware, so a lost contraction barrier would change bits.
+        target_compile_options(${target} PRIVATE -march=native)
+        set(native TRUE)
+    endif()
+    add_test(NAME ${target} COMMAND ${target})
+    set_tests_properties(${target} PROPERTIES ENVIRONMENT "COGITAR_FORCE_TIER=scalar")
+    # Vectorisation is promised for Clang, whose barrier is chosen to keep it.
+    if(native AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_OBJDUMP)
+        add_test(NAME ${target}_vectorised
+                 COMMAND "${CMAKE_COMMAND}" "-DOBJDUMP=${CMAKE_OBJDUMP}"
+                         "-DOBJECT=$<TARGET_OBJECTS:${target}>"
+                         "-DFUNCTIONS=${cogitar_loop_function_list}"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/check_vectorised.cmake")
+    endif()
+endfunction()
+
+if(cogitar_native_msvc)
+    cogitar_fast_loop_consumer(on /fp:precise /fp:contract)
+else()
+    foreach(mode IN ITEMS fast on)
+        cogitar_fast_loop_consumer(${mode} "${cogitar_clang}-O2" "${cogitar_clang}-ffp-contract=${mode}")
+    endforeach()
+endif()
+
 # The library's interface flags are left out so the consumer contracts whatever it can reach.
 function(cogitar_matrix_consumer)
     add_executable(cogitar_matrix_consumer unit/math/test_matrix_consumer.cpp)
