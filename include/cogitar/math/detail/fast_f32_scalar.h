@@ -55,15 +55,17 @@ HX_FAST_F32_INLINE ff f_mul_vec(ff a, ff b) {
 #elif defined(HX_FAST_F32_HAS_MUL_BARRIER)
     return __builtin_assoc_barrier(a * b);
 #elif defined(__cplusplus) && defined(__clang__) && defined(HX_CPU_X86)
-    // fmin(p, inf) is p for every non-NaN p, so -ffp-contract=fast finds no fmul feeding the
-    // addition, yet minss/minps vectorize. A NaN product becomes +inf; the wrappers replace those
-    // lanes. The +inf passes through an empty asm so Clang cannot fold the fmin even where it
-    // proves p is not NaN (a clamped input or a validity branch); the asm is loop-invariant, so
-    // loops hoist it and still vectorize. __builtin_canonicalizef is not used: SLP-packed into
-    // <2 x float>, it crashes clang 20 and 22 on x86.
+    // p < inf ? p : inf is p for every non-NaN p, so -ffp-contract=fast finds no fmul feeding the
+    // addition, yet it is one minss/minps and vectorizes. A NaN product becomes +inf; the wrappers
+    // replace those lanes. The +inf passes through an empty asm so Clang cannot fold the select
+    // even where it proves p is not NaN (a clamped input or a validity branch); the asm is
+    // loop-invariant, so loops hoist it. The select, not fmin, avoids the NaN fix-ups an opaque
+    // fmin operand needs. __builtin_canonicalizef is not used: SLP-packed into <2 x float>, it
+    // crashes clang 20 and 22 on x86.
     ff inf = __builtin_bit_cast(ff, 0x7f800000u);
     __asm__("" : "+x"(inf));
-    return __builtin_fminf(a * b, inf);
+    const ff product = a * b;
+    return product < inf ? product : inf;
 #else
     return f_mul(a, b);
 #endif

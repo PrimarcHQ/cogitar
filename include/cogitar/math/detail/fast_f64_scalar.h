@@ -55,7 +55,8 @@ HX_FAST_F64_INLINE ff f_mul_vec(ff a, ff b) {
 #elif defined(__cplusplus) && defined(__clang__) && defined(HX_CPU_X86)
     ff inf = __builtin_bit_cast(ff, UINT64_C(0x7ff0000000000000));
     __asm__("" : "+x"(inf));
-    return __builtin_fmin(a * b, inf);
+    const ff product = a * b;
+    return product < inf ? product : inf;
 #else
     return f_mul(a, b);
 #endif

@@ -224,10 +224,10 @@ f64 `asin`, `acos`, `atan`), loops auto-vectorize even when the consumer
 enables contraction. `log` needs no barrier: its rational products feed only
 products or the division, and its `e * ln2` products are exact. The others
 keep each product rounded with `__builtin_assoc_barrier` on GCC. On Clang x86
-they use `fmin(p, inf)`, where `inf` passes through an empty inline-assembly
-statement, so Clang cannot fold the `fmin` even when it proves `p` is not NaN
-(for example after the consumer clamps the input). The statement is
-loop-invariant, so loops hoist it and still vectorize. Clang has no
+they use `p < inf ? p : inf`, which is one `minss`/`minps`. Here `inf` passes
+through an empty inline-assembly statement, so Clang cannot fold the select
+even when it proves `p` is not NaN (for example after the consumer clamps the
+input). The statement is loop-invariant, so loops hoist it and still vectorize. Clang has no
 `__builtin_assoc_barrier`, and SLP-packed `__builtin_canonicalizef` crashes
 Clang 20 and 22 on x86. Kernels with a fallback call (`sin`, `cos`, `tan`,
 `exp`, `atan2`, `pow`, and f64 `log`) use an empty inline-assembly register
