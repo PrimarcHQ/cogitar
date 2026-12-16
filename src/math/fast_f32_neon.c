@@ -22,12 +22,13 @@ static inline ff f_max(ff a, ff b) { return vmaxq_f32(a, b); }
 static inline ff f_select_sign(ff sign_src, ff if_neg, ff if_pos) {
     return vbslq_f32(vcltq_f32(sign_src, vdupq_n_f32(0.0f)), if_neg, if_pos);
 }
-static inline ff f_madd(ff a, ff b, ff c) { return vfmaq_f32(c, a, b); }
-static inline ff f_madd_vec(ff a, ff b, ff c) { return vfmaq_f32(c, a, b); }
+static inline ff f_madd(ff a, ff b, ff c) { return f_add(f_mul(a, b), c); }
+static inline ff f_madd_vec(ff a, ff b, ff c) { return f_add(f_mul(a, b), c); }
 static inline ff f_sqrt(ff x) { return vsqrtq_f32(x); }
 static inline ff f_round(ff x) { return vrndnq_f32(x); }
 static inline fm f_le(ff a, ff b) { return vcleq_f32(a, b); }
 static inline fm f_lt(ff a, ff b) { return vcltq_f32(a, b); }
+static inline fm f_eq(ff a, ff b) { return vceqq_f32(a, b); }
 static inline fm m_and(fm a, fm b) { return vandq_u32(a, b); }
 static inline int m_all(fm m) { return vminvq_u32(m) == UINT32_MAX; }
 static inline fm u_eq(fu a, fu b) { return vceqq_u32(a, b); }

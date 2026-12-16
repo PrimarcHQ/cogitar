@@ -25,6 +25,8 @@ SOFTWARE.
 
 */
 
+// Modified: exceptional exits return canonical quiet NaN (0x7ff8000000000000).
+
 #include <stdint.h>
 #ifdef CORE_MATH_SUPPORT_ERRNO
 #include <errno.h>
@@ -268,7 +270,10 @@ double cr_atan(double x){
     al = copysign(0x1.1a62633145c07p-54, x);
     if (HX_EXPECT(at >= 0x434d02967c31cdb5ull, 0)) {
       // |x| >= 0x1.d02967c31cdb5p+53
-      if (HX_EXPECT(at > ((u64)0x7ff<<52), 0)) return x + x; // NaN
+      if (HX_EXPECT(at > ((u64)0x7ff<<52), 0)) { // NaN
+        b64u64_u qnan = {.u = 0x7ff8000000000000ull};
+        return qnan.f;
+      }
       return ah + al;
     }
     h = -1.0/x;

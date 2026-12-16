@@ -860,7 +860,9 @@ f64 determinant(const Mat4x4d& m) noexcept {
     return determinant_from_minors(compute_minors(load_rows(m)));
 }
 
-COGITAR_INVERSE_TARGET Mat4x4d inverse(const Mat4x4d& m) noexcept {
+namespace detail {
+
+COGITAR_INVERSE_TARGET Mat4x4d inverse_f64_unfused(const Mat4x4d& m) noexcept {
 #if defined(HX_USE_NEON) || (defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR))
     return inverse_with<NativeDoubleLanes>(m);
 #else
@@ -868,7 +870,12 @@ COGITAR_INVERSE_TARGET Mat4x4d inverse(const Mat4x4d& m) noexcept {
 #endif
 }
 
-namespace detail {
+#if defined(HX_MATRIX_INLINE_UNFUSED) && defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
+[[gnu::noinline, gnu::cold]] COGITAR_INVERSE_TARGET Mat4x4d
+inverse_f64_fallback(const Mat4x4d& m) noexcept {
+    return inverse_checked_fallback<NativeDoubleLanes>(m);
+}
+#endif
 
 COGITAR_INVERSE_TARGET Mat4x4 inverse_f32_unfused(const Mat4x4& m) noexcept {
     return inverse_with<NativeLanes>(m);

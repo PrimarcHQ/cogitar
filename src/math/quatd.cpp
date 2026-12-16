@@ -40,7 +40,9 @@ Quatd nlerp(const Quatd& a, const Quatd& b, f64 t) noexcept {
     return normalized_blend(a, dot(a, b) < 0.0 ? flipped(b) : b, t);
 }
 
-Quatd slerp(const Quatd& unit_a, const Quatd& unit_b, f64 t) noexcept {
+namespace detail {
+
+Quatd slerp_f64_fallback(const Quatd& unit_a, const Quatd& unit_b, f64 t) noexcept {
     HX_ASSERT(std::isfinite(t));
     HX_ASSERT(t >= 0.0 && t <= 1.0);
     HX_ASSERT(is_finite(unit_a));
@@ -62,6 +64,8 @@ Quatd slerp(const Quatd& unit_a, const Quatd& unit_b, f64 t) noexcept {
             weight_a * unit_a.y + weight_b * b.y,
             weight_a * unit_a.z + weight_b * b.z,
             weight_a * unit_a.w + weight_b * b.w};
+}
+
 }
 
 }

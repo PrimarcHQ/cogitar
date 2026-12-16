@@ -24,6 +24,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+// Modified: exceptional exits return canonical quiet NaN (0x7ff8000000000000).
+
 /* This code is adapted from sin.c. It copies the following tables
    from sin.c, which can be shared between both functions:
    pih, pil      - argument reduction for x < 2^31
@@ -912,8 +914,7 @@ cr_cos (double x)
         errno = EDOM;
 #endif
       if (t.u < 0x7ff8ull<<48) feraiseexcept (FE_INVALID); // Inf or sNaN
-      t.f = x;
-      t.u |= (u64)1<<51; // propagate qnan, inf -> qnan, snan -> qnan
+      t.u = 0x7ff8000000000000ull;
       return t.f;
     }
 

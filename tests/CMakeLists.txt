@@ -166,6 +166,20 @@ else()
     cogitar_matrix_consumer("${cogitar_clang}-O2" "${cogitar_clang}-ffp-contract=fast")
 endif()
 
+if(cogitar_x86)
+    add_executable(cogitar_v3_consumer unit/math/test_v3_consumer.cpp)
+    target_link_libraries(cogitar_v3_consumer PRIVATE cogitar::cogitar)
+    if(cogitar_native_msvc)
+        target_compile_options(cogitar_v3_consumer PRIVATE /arch:AVX2)
+    else()
+        target_compile_options(cogitar_v3_consumer PRIVATE "${cogitar_clang}-march=x86-64-v3")
+    endif()
+    add_test(NAME cogitar_v3_consumer
+        COMMAND ${cogitar_bash} "${PROJECT_SOURCE_DIR}/scripts/run_unit_forced_tier.sh"
+                avx2 $<TARGET_FILE:cogitar_tier_probe> $<TARGET_FILE:cogitar_v3_consumer>)
+    set_tests_properties(cogitar_v3_consumer PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
 add_executable(cogitar_perf_fast_f64 EXCLUDE_FROM_ALL unit/math/perf_fast_f64.cpp)
 target_link_libraries(cogitar_perf_fast_f64 PRIVATE cogitar::cogitar)
 
@@ -175,6 +189,15 @@ target_link_libraries(cogitar_sweep_fast_f32 PRIVATE cogitar::cogitar Threads::T
 
 add_executable(cogitar_sweep_fast_f64 EXCLUDE_FROM_ALL unit/math/sweep_fast_f64.cpp)
 target_link_libraries(cogitar_sweep_fast_f64 PRIVATE cogitar::cogitar Threads::Threads)
+
+add_executable(cogitar_sweep_inline_vs_fallback EXCLUDE_FROM_ALL
+    unit/math/sweep_inline_vs_fallback.cpp)
+target_link_libraries(cogitar_sweep_inline_vs_fallback PRIVATE cogitar::cogitar Threads::Threads)
+if(cogitar_x86 AND NOT cogitar_native_msvc)
+    target_compile_options(cogitar_sweep_inline_vs_fallback PRIVATE "${cogitar_clang}-march=x86-64-v3")
+elseif(cogitar_native_msvc)
+    target_compile_options(cogitar_sweep_inline_vs_fallback PRIVATE /arch:AVX2)
+endif()
 
 foreach(target IN ITEMS cogitar_unit cogitar_tier_probe cogitar_sweep_fast_f32 cogitar_sweep_fast_f64)
     target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src")

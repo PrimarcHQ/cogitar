@@ -11,19 +11,19 @@
 extern "C" {
 
 float cogitar_scalar_sin_f32(float x) {
-    return hx::math::sin(x);
+    return hx::math::strict_fallback::sin(x);
 }
 float cogitar_scalar_cos_f32(float x) {
-    return hx::math::cos(x);
+    return hx::math::strict_fallback::cos(x);
 }
 float cogitar_scalar_tan_f32(float x) {
-    return hx::math::tan(x);
+    return hx::math::strict_fallback::tan(x);
 }
 float cogitar_scalar_exp_f32(float x) {
-    return hx::math::exp(x);
+    return hx::math::strict_fallback::exp(x);
 }
 float cogitar_scalar_log_f32(float x) {
-    return hx::math::log(x);
+    return hx::math::strict_fallback::log(x);
 }
 double cogitar_scalar_sin_f64(double x) {
     return hx::math::sin(x);
@@ -35,25 +35,25 @@ double cogitar_scalar_tan_f64(double x) {
     return hx::math::tan(x);
 }
 double cogitar_scalar_exp_f64(double x) {
-    return hx::math::exp(x);
+    return hx::math::strict_fallback::exp(x);
 }
 double cogitar_scalar_log_f64(double x) {
-    return hx::math::log(x);
+    return hx::math::strict_fallback::log(x);
 }
 float cogitar_scalar_asin_f32(float x) {
-    return hx::math::asin(x);
+    return hx::math::strict_fallback::asin(x);
 }
 float cogitar_scalar_acos_f32(float x) {
-    return hx::math::acos(x);
+    return hx::math::strict_fallback::acos(x);
 }
 float cogitar_scalar_atan_f32(float x) {
-    return hx::math::atan(x);
+    return hx::math::strict_fallback::atan(x);
 }
 float cogitar_scalar_atan2_f32(float y, float x) {
-    return hx::math::atan2(y, x);
+    return hx::math::strict_fallback::atan2(y, x);
 }
 float cogitar_scalar_pow_f32(float x, float y) {
-    return hx::math::pow(x, y);
+    return hx::math::strict_fallback::pow(x, y);
 }
 double cogitar_scalar_asin_f64(double x) {
     return hx::math::asin(x);

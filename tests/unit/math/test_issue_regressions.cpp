@@ -255,4 +255,46 @@ TEST_CASE("normalized composition stays unit for cyclic and small rotations") {
     check_axis(rotate(small, x), transform_vector(mat3x4_from_rotation(small), x));
 }
 
+// Pin every hard-to-round exception patched in strict_f32.hpp (scalar, fallback, and span batch).
+TEST_CASE("inline strict f32 exception inputs stay correctly rounded") {
+    constexpr std::array<u32, 5> log_in{
+        0x41178febu, 0x6f31a8ecu, 0x4c5d65a5u, 0x65d890d3u, 0x3c413d3au,
+    };
+    constexpr std::array<u32, 5> log_want{
+        0x400fe5e7u, 0x42845a89u, 0x418f034bu, 0x4254d1f9u, 0xc08e158fu,
+    };
+    std::array<f32, 5> log_x{}, log_exp{};
+    for (usize i = 0; i < log_in.size(); ++i) {
+        log_x[i] = std::bit_cast<f32>(log_in[i]);
+        log_exp[i] = std::bit_cast<f32>(log_want[i]);
+        CHECK(bits(strict_fallback::log(log_x[i])) == log_want[i]);
+    }
+    check_unary<f32, 5>(log_x, log_exp, math::log, math::log);
+
+    constexpr std::array<u32, 2> acos_in{0x39826222u, 0x328885a3u};
+    constexpr std::array<u32, 2> acos_want{0x3fc907b5u, 0x3fc90fdbu};
+    std::array<f32, 4> acos_x{}, acos_exp{};
+    for (usize i = 0; i < 2; ++i) {
+        acos_x[i] = std::bit_cast<f32>(acos_in[i]);
+        acos_exp[i] = std::bit_cast<f32>(acos_want[i]);
+        CHECK(bits(strict_fallback::acos(acos_x[i])) == acos_want[i]);
+        acos_x[i + 2] = std::bit_cast<f32>(acos_in[i] | 0x80000000u);
+        acos_exp[i + 2] = strict_fallback::acos(acos_x[i + 2]);
+    }
+    check_unary<f32, 4>(acos_x, acos_exp, math::acos, math::acos);
+
+    constexpr std::array<f32, 2> atan_x{
+        std::bit_cast<f32>(0x3d8d6b23u),
+        std::bit_cast<f32>(0xbd8d6b23u),
+    };
+    constexpr std::array<f32, 2> atan_exp{
+        std::bit_cast<f32>(0x3d8d31c3u),
+        std::bit_cast<f32>(0xbd8d31c3u),
+    };
+    for (usize i = 0; i < 2; ++i) {
+        CHECK(bits(strict_fallback::atan(atan_x[i])) == bits(atan_exp[i]));
+    }
+    check_unary<f32, 2>(atan_x, atan_exp, math::atan, math::atan);
+}
+
 }

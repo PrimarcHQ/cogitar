@@ -3,9 +3,10 @@
 Use `cogitar/math/fast_transcendental.hpp` only outside simulation. There is
 no mode switch on the ordinary API: it keeps its existing kernels and
 results. Fast span dispatch shares its ISA selector, not its function table.
-No transcendental API takes a `Determinism` argument. The fast kernels use
-FMA only through explicit intrinsics; contraction remains off, and the
-scalar and SSE4.2 kernels are unfused.
+No transcendental API takes a `Determinism` argument. All fast f32 scalar and
+SIMD kernels run unfused (zero explicit FMA across scalar, SSE4.2, AVX2,
+AVX-512 and NEON) and share `include/cogitar/math/detail/fast_f32_polynomials.inc`,
+so scalar and every SIMD tier produce bit-identical results. Contraction remains off.
 Inputs outside the fast domains, including NaNs and infinities, use the ordinary functions.
 Mixed blocks use scalar fast calls so ordinary fallback stays per input.
 
@@ -280,3 +281,43 @@ inline/span bit mismatches:
 | log | 2,130,706,432 | 1 | `0x1.00000cp-126` |
 | atan2 | 68,182,605,824 | 3 | `(0x1.038d92p-126, 0x1p-126)` |
 | pow | 733,583,796 | 1 | `(0x1.9999cp-2, -0x1p+1)` |
+
+## Unified zero-FMA kernels and `[5/4]` Padé tan (2026-12-16)
+
+All explicit FMA instructions were removed from the AVX2, AVX-512 and NEON fast f32
+kernels, and the separate scalar lookup tables were deleted so that scalar inline calls,
+`fast_f32_scalar.c` and every SIMD tier execute the exact same unfused arithmetic from
+`include/cogitar/math/detail/fast_f32_polynomials.inc`:
+
+- `tan` replaces the 6-term polynomial with the exact-integer `[5/4]` Padé rational
+  `r * ((z - 105) * z + 945) / ((15 * z - 420) * z + 945)` on `[-π/4, π/4]`, sharing
+  its single division with odd quadrants.
+- `atan2` evaluates a 7-term odd minimax polynomial (`atan_unit`) on `[0, 1]` via Estrin's
+  scheme (at most 3 ULP on `[0, 1]`; fast `atan2` reaches at most 4 ULP across normal pairs,
+  e.g. `(0x1.86a0ap-91, 0x1.6a09e6p-90)`).
+- `log` retains the table-free factored symmetric `[2/3]` rational and inline subnormal scaling;
+  `asin`, `acos` and `atan` remain branchless inline and across SIMD lanes.
+- Under `HX_FP_CONTRACT_OFF`, inline scalar paths omit redundant per-product barriers while
+  retaining contraction barriers for callers compiled with `-ffp-contract=fast/on`. Consumers
+  must not pass `-ffast-math`, `-fassociative-math` or `-freciprocal-math` (the header checks
+  `__FAST_MATH__`, `__ASSOCIATIVE_MATH__` and `__RECIPROCAL_MATH__`; opt out with
+  `COGITAR_FAST_F32_OUT_OF_LINE`).
+
+Linux x86-64 Release sweeps (`cogitar_sweep_fast_f32 67108864`) on `scalar`, `sse42` and
+`avx2` (`avx512` skipped with exit 77 on Zen 3) all exited 0 with identical maxima and
+argmaxes across every tier and zero scalar/span bit mismatches (a separate exhaustive sweep
+of `fast::tan(f32)` across all 1,107,296,257 values in `[0, 32]` also peaked at 4 ULP with
+zero scalar/span mismatches):
+
+| Function | Tested per tier | Scalar max | SSE4.2 max | AVX2 max | First argmax (2²⁶ run) |
+|---|---:|---:|---:|---:|---|
+| sin | 67,108,865 | 2 | 2 | 2 | `0x1.4308d4p+0` |
+| cos | 67,108,865 | 2 | 2 | 2 | `0x1.508034p-15` |
+| tan | 67,108,865 | 4 | 4 | 4 | `-0x1.f5f378p+1` |
+| asin | 68,732,466 | 3 | 3 | 3 | `-0x1.002022p-1` |
+| acos | 68,732,466 | 3 | 3 | 3 | `0x1.32b3aep-5` |
+| atan | 67,907,780 | 3 | 3 | 3 | `0x1.a983eep-2` |
+| exp | 67,744,365 | 1 | 1 | 1 | `0x1.5dff88p-17` |
+| log | 68,732,466 | 1 | 1 | 1 | `0x1.00250ep-126` |
+| atan2 | 67,108,864 | 3 | 3 | 3 | `(0x1.6651cp-126, 0x1p-126)` |
+| pow | 73,358,406 | 2 | 2 | 2 | `(0x1.9a6906p-2, -0x1p+1)` |

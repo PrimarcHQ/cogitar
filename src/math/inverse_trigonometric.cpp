@@ -14,38 +14,27 @@ f32 canonical_nan(f32 value) noexcept {
     return std::isnan(value) ? std::bit_cast<f32>(u32{0x7fc00000}) : value;
 }
 
-f64 canonical_nan(f64 value) noexcept {
-    return std::isnan(value) ? std::bit_cast<f64>(u64{0x7ff8000000000000}) : value;
 }
 
-}
+namespace strict_fallback {
 
-f32 asin(f32 x) noexcept {
-    return HX_SCALAR_KERNEL(asin_f32)(x);
+f32 asin(f32 x) noexcept { return HX_SCALAR_KERNEL(asin_f32)(x); }
+f32 acos(f32 x) noexcept { return HX_SCALAR_KERNEL(acos_f32)(x); }
+f32 atan(f32 x) noexcept { return canonical_nan(HX_SCALAR_KERNEL(atan_f32)(x)); }
+f32 atan2(f32 y, f32 x) noexcept { return canonical_nan(HX_SCALAR_KERNEL(atan2_f32)(y, x)); }
+
 }
 
 f64 asin(f64 x) noexcept {
-    return canonical_nan(HX_SCALAR_KERNEL(asin_f64)(x));
-}
-
-f32 acos(f32 x) noexcept {
-    return HX_SCALAR_KERNEL(acos_f32)(x);
+    return HX_SCALAR_KERNEL(asin_f64)(x);
 }
 
 f64 acos(f64 x) noexcept {
-    return canonical_nan(HX_SCALAR_KERNEL(acos_f64)(x));
-}
-
-f32 atan(f32 x) noexcept {
-    return canonical_nan(HX_SCALAR_KERNEL(atan_f32)(x));
+    return HX_SCALAR_KERNEL(acos_f64)(x);
 }
 
 f64 atan(f64 x) noexcept {
-    return canonical_nan(HX_SCALAR_KERNEL(atan_f64)(x));
-}
-
-f32 atan2(f32 y, f32 x) noexcept {
-    return canonical_nan(HX_SCALAR_KERNEL(atan2_f32)(y, x));
+    return HX_SCALAR_KERNEL(atan_f64)(x);
 }
 
 f64 atan2(f64 y, f64 x) noexcept {

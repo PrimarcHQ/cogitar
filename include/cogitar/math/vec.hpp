@@ -142,6 +142,15 @@ template <FloatVector V>
     } else if constexpr (std::is_same_v<V, Vec3>) {
         return a.x * b.x + a.y * b.y + a.z * b.z;
     } else {
+#if defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
+        if !consteval {
+            const __m128 p = _mm_mul_ps(_mm_loadu_ps(&a.x), _mm_loadu_ps(&b.x));
+            const __m128 p01 = _mm_add_ss(p, _mm_shuffle_ps(p, p, _MM_SHUFFLE(1, 1, 1, 1)));
+            const __m128 hi = _mm_movehl_ps(p, p);
+            const __m128 p012 = _mm_add_ss(p01, hi);
+            return _mm_cvtss_f32(_mm_add_ss(p012, _mm_shuffle_ps(hi, hi, _MM_SHUFFLE(1, 1, 1, 1))));
+        }
+#endif
         return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
     }
 }
@@ -167,6 +176,8 @@ template <FloatVector V>
         const auto xyz = _mm_setr_ps(a.x, a.y, a.z, 0.0f);
         const auto result = HX_BIT_CAST(Vec4, _mm_div_ps(xyz, _mm_set1_ps(length_value)));
         return {result.x, result.y, result.z};
+    } else if constexpr (std::is_same_v<V, Vec4>) {
+        return HX_BIT_CAST(Vec4, _mm_div_ps(_mm_loadu_ps(&a.x), _mm_set1_ps(length_value)));
     }
 #endif
     return a / length_value;
@@ -212,7 +223,7 @@ template <FloatVector V>
         const __m128 b_yzx = _mm_shuffle_ps(vb, vb, _MM_SHUFFLE(3, 0, 2, 1));
         __m128 p1 = _mm_mul_ps(va, b_yzx);
         __m128 p2 = _mm_mul_ps(a_yzx, vb);
-#if defined(__GNUC__) || defined(__clang__)
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(HX_FP_CONTRACT_OFF)
         // Keep both products rounded before subtraction even in contracting consumers.
         __asm__("" : "+x"(p1), "+x"(p2));
 #endif

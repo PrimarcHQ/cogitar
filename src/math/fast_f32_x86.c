@@ -33,16 +33,19 @@ static inline fu f_bits(ff x) { return _mm_castps_si128(x); }
 static inline ff f_from_bits(fu x) { return _mm_castsi128_ps(x); }
 static inline fm f_le(ff a, ff b) { return _mm_cmple_ps(a, b); }
 static inline fm f_lt(ff a, ff b) { return _mm_cmplt_ps(a, b); }
+static inline fm f_eq(ff a, ff b) { return _mm_cmpeq_ps(a, b); }
 #elif HX_TARGET_LEVEL == 3
 static inline fu f_bits(ff x) { return _mm256_castps_si256(x); }
 static inline ff f_from_bits(fu x) { return _mm256_castsi256_ps(x); }
 static inline fm f_le(ff a, ff b) { return _mm256_cmp_ps(a, b, _CMP_LE_OQ); }
 static inline fm f_lt(ff a, ff b) { return _mm256_cmp_ps(a, b, _CMP_LT_OQ); }
+static inline fm f_eq(ff a, ff b) { return _mm256_cmp_ps(a, b, _CMP_EQ_OQ); }
 #else
 static inline fu f_bits(ff x) { return _mm512_castps_si512(x); }
 static inline ff f_from_bits(fu x) { return _mm512_castsi512_ps(x); }
 static inline fm f_le(ff a, ff b) { return _mm512_cmp_ps_mask(a, b, _CMP_LE_OQ); }
 static inline fm f_lt(ff a, ff b) { return _mm512_cmp_ps_mask(a, b, _CMP_LT_OQ); }
+static inline fm f_eq(ff a, ff b) { return _mm512_cmp_ps_mask(a, b, _CMP_EQ_OQ); }
 #endif
 
 #if HX_TARGET_LEVEL == 4
@@ -95,11 +98,7 @@ static inline ff f_select_sign(ff sign_src, ff if_neg, ff if_pos) {
 #endif
 }
 static inline ff f_madd(ff a, ff b, ff c) {
-#if HX_TARGET_LEVEL == 2
     return f_add(f_mul(a, b), c);
-#else
-    return HX_X86(fmadd_ps)(a, b, c);
-#endif
 }
 static inline ff f_madd_vec(ff a, ff b, ff c) { return f_madd(a, b, c); }
 static inline ff f_sqrt(ff x) { return HX_X86(sqrt_ps)(x); }

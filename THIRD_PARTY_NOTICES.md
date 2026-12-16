@@ -94,9 +94,10 @@ SOFTWARE.
 
 ## CORE-MATH
 
-Covers code in `src/math/vendor/core-math/`, and the trigonometric, inverse trigonometric and
-binary32 exp and log kernels in `src/math/batch_body.h`, which repeat CORE-MATH's fast paths over
-SIMD lanes. `f64/tan.c` also carries code copied from
+Covers code in `src/math/vendor/core-math/`, and the binary64 trigonometric,
+inverse trigonometric and power kernels plus the binary32 exp, log and tan table
+kernels in `src/math/batch_body.h`, which adapt CORE-MATH's fast paths to unfused
+Veltkamp-Dekker SIMD arithmetic with verified rounding bounds. `f64/tan.c` also carries code copied from
 CORE-MATH's `src/binary64/pow/dint.h`, `pow.h` and `pow.c`, whose notices give the CERN and Inria
 lines below. `f32/tanf.c` and `f64/tan.c` are modified for MSVC, as the other files here are:
 128-bit integers go through `wide_uint.h` and compiler builtins through `cogitar/base/compiler.h`
@@ -104,9 +105,10 @@ and `<math.h>`. `f64/tan.c` also extends the short argument reduction to
 multiple turns for magnitudes up to 256 radians, retaining the full reduction
 near multi-turn cell boundaries and for larger arguments.
 
-`f32/sinf.c`, `f32/cosf.c`, `f32/asinf.c`, `f32/acosf.c`, `f64/tan.c`,
-`f64/atan2.c` and `f64/pow.c` now return a canonical quiet NaN at exceptional
-exits instead of passing through platform-dependent NaN signs and payloads.
+`f32/sinf.c`, `f32/cosf.c`, `f32/asinf.c`, `f32/acosf.c`, `f64/cos.c`,
+`f64/tan.c`, `f64/asin.c`, `f64/acos.c`, `f64/atan.c`, `f64/atan2.c` and
+`f64/pow.c` now return a canonical quiet NaN at exceptional exits instead of
+passing through platform-dependent NaN signs and payloads.
 
 Copyright (c) 2022-2025 Alexei Sibidanov.
 Copyright (c) 2022-2025 Paul Zimmermann and Tom Hubrecht.

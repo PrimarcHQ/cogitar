@@ -32,14 +32,20 @@ typedef __mmask8 fm;
 static inline fu f_bits(ff x) { return _mm_castpd_si128(x); }
 static inline ff f_from_bits(fu x) { return _mm_castsi128_pd(x); }
 static inline fm f_le(ff a, ff b) { return _mm_cmple_pd(a, b); }
+static inline fm f_lt(ff a, ff b) { return _mm_cmplt_pd(a, b); }
+static inline fm f_eq(ff a, ff b) { return _mm_cmpeq_pd(a, b); }
 #elif HX_TARGET_LEVEL == 3
 static inline fu f_bits(ff x) { return _mm256_castpd_si256(x); }
 static inline ff f_from_bits(fu x) { return _mm256_castsi256_pd(x); }
 static inline fm f_le(ff a, ff b) { return _mm256_cmp_pd(a, b, _CMP_LE_OQ); }
+static inline fm f_lt(ff a, ff b) { return _mm256_cmp_pd(a, b, _CMP_LT_OQ); }
+static inline fm f_eq(ff a, ff b) { return _mm256_cmp_pd(a, b, _CMP_EQ_OQ); }
 #else
 static inline fu f_bits(ff x) { return _mm512_castpd_si512(x); }
 static inline ff f_from_bits(fu x) { return _mm512_castsi512_pd(x); }
 static inline fm f_le(ff a, ff b) { return _mm512_cmp_pd_mask(a, b, _CMP_LE_OQ); }
+static inline fm f_lt(ff a, ff b) { return _mm512_cmp_pd_mask(a, b, _CMP_LT_OQ); }
+static inline fm f_eq(ff a, ff b) { return _mm512_cmp_pd_mask(a, b, _CMP_EQ_OQ); }
 #endif
 
 #if HX_TARGET_LEVEL == 4
@@ -77,17 +83,18 @@ static inline void f_store(double* p, ff x) { HX_X86(storeu_pd)(p, x); }
 static inline ff f_add(ff a, ff b) { return HX_X86(add_pd)(a, b); }
 static inline ff f_sub(ff a, ff b) { return HX_X86(sub_pd)(a, b); }
 static inline ff f_mul(ff a, ff b) { return HX_X86(mul_pd)(a, b); }
+static inline ff f_mul_vec(ff a, ff b) { return f_mul(a, b); }
+static inline ff f_sqr_vec(ff a) { return f_mul(a, a); }
 static inline ff f_div(ff a, ff b) { return HX_X86(div_pd)(a, b); }
-static inline ff f_madd(ff a, ff b, ff c) {
-#if HX_TARGET_LEVEL == 2
-    return f_add(f_mul(a, b), c);
-#else
-    return HX_X86(fmadd_pd)(a, b, c);
-#endif
-}
+static inline ff f_min(ff a, ff b) { return HX_X86(min_pd)(a, b); }
+static inline ff f_max(ff a, ff b) { return HX_X86(max_pd)(a, b); }
+static inline ff f_madd(ff a, ff b, ff c) { return f_add(f_mul(a, b), c); }
+static inline ff f_madd_vec(ff a, ff b, ff c) { return f_add(f_mul(a, b), c); }
 static inline ff f_sqrt(ff x) { return HX_X86(sqrt_pd)(x); }
 static inline fu u_add(fu a, fu b) { return HX_X86(add_epi64)(a, b); }
 static inline fu u_shl52(fu x) { return HX_X86(slli_epi64)(x, 52); }
+static inline fu u_shl63(fu x) { return HX_X86(slli_epi64)(x, 63); }
 static inline fu u_shr52(fu x) { return HX_X86(srli_epi64)(x, 52); }
+static inline fu u_shr1(fu x) { return HX_X86(srli_epi64)(x, 1); }
 
 #include "fast_f64_body.h"

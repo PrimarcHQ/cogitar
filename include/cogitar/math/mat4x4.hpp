@@ -23,7 +23,9 @@
 #if (defined(HX_USE_NEON) || (defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR))) && \
     (defined(__GNUC__) || defined(__clang__))
 #define HX_MATRIX_INLINE_UNFUSED
-#if defined(HX_USE_NEON)
+#if defined(HX_FP_CONTRACT_OFF)
+#define HX_MATRIX_UNFUSED_BARRIER(value) static_cast<void>(value)
+#elif defined(HX_USE_NEON)
 #define HX_MATRIX_UNFUSED_BARRIER(value) __asm__("" : "+w"(value))
 #else
 #define HX_MATRIX_UNFUSED_BARRIER(value) __asm__("" : "+x"(value))
@@ -111,6 +113,11 @@ template <int lane>
     const __m128 first =
         _mm_add_ps(matrix_product_x86(a0, column.x), matrix_product_x86(a1, column.y));
     const __m128 second = _mm_add_ps(first, matrix_product_x86(a2, column.z));
+#if defined(__GNUC__) || defined(__clang__)
+    if (__builtin_constant_p(column.w) && column.w == 1.0f) {
+        return HX_BIT_CAST(Vec4, _mm_add_ps(second, a3));
+    }
+#endif
     return HX_BIT_CAST(Vec4, _mm_add_ps(second, matrix_product_x86(a3, column.w)));
 }
 
@@ -137,10 +144,10 @@ template <int lane>
     };
     const __m256 lo = pair(&b.columns[0]);
     const __m256 hi = pair(&b.columns[2]);
-    return Mat4x4{{HX_BIT_CAST(Vec4, _mm256_castps256_ps128(lo)),
-                   HX_BIT_CAST(Vec4, _mm256_extractf128_ps(lo, 1)),
-                   HX_BIT_CAST(Vec4, _mm256_castps256_ps128(hi)),
-                   HX_BIT_CAST(Vec4, _mm256_extractf128_ps(hi, 1))}};
+    Mat4x4 out;
+    _mm256_storeu_ps(&out.columns[0].x, lo);
+    _mm256_storeu_ps(&out.columns[2].x, hi);
+    return out;
 #else
     const __m128 a0 = HX_BIT_CAST(__m128, a.columns[0]);
     const __m128 a1 = HX_BIT_CAST(__m128, a.columns[1]);
@@ -241,13 +248,17 @@ template <int lane>
     }
 #elif defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
     if !consteval {
-        __m128 c0 = HX_BIT_CAST(__m128, m.columns[0]);
-        __m128 c1 = HX_BIT_CAST(__m128, m.columns[1]);
-        __m128 c2 = HX_BIT_CAST(__m128, m.columns[2]);
-        __m128 c3 = HX_BIT_CAST(__m128, m.columns[3]);
+        __m128 c0 = _mm_loadu_ps(&m.columns[0].x);
+        __m128 c1 = _mm_loadu_ps(&m.columns[1].x);
+        __m128 c2 = _mm_loadu_ps(&m.columns[2].x);
+        __m128 c3 = _mm_loadu_ps(&m.columns[3].x);
         _MM_TRANSPOSE4_PS(c0, c1, c2, c3);
-        return Mat4x4{{HX_BIT_CAST(Vec4, c0), HX_BIT_CAST(Vec4, c1),
-                       HX_BIT_CAST(Vec4, c2), HX_BIT_CAST(Vec4, c3)}};
+        Mat4x4 out;
+        _mm_storeu_ps(&out.columns[0].x, c0);
+        _mm_storeu_ps(&out.columns[1].x, c1);
+        _mm_storeu_ps(&out.columns[2].x, c2);
+        _mm_storeu_ps(&out.columns[3].x, c3);
+        return out;
     }
 #endif
     return Mat4x4{{{.x = m.columns[0].x,
@@ -284,6 +295,18 @@ namespace detail {
 #if defined(HX_MATRIX_INLINE_UNFUSED) && defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
 [[gnu::noinline, gnu::cold]] [[nodiscard]] Mat4x4 inverse_f32_fallback(const Mat4x4& m) noexcept;
 
+#if defined(__clang__) && !defined(_WIN32)
+[[gnu::noinline, gnu::cold, clang::preserve_all]] [[nodiscard]] inline Mat4x4
+inverse_f32_fallback_cold(const Mat4x4& m) noexcept {
+    return inverse_f32_fallback(m);
+}
+#else
+[[gnu::noinline, gnu::cold]] [[nodiscard]] inline Mat4x4
+inverse_f32_fallback_cold(const Mat4x4& m) noexcept {
+    return inverse_f32_fallback(m);
+}
+#endif
+
 [[nodiscard]] HX_FORCE_INLINE __m128 inv_mul(__m128 a, __m128 b) noexcept {
     __m128 p = _mm_mul_ps(a, b);
     HX_MATRIX_UNFUSED_BARRIER(p);
@@ -291,10 +314,10 @@ namespace detail {
 }
 
 [[nodiscard]] HX_FORCE_INLINE Mat4x4 inverse_x86_inline(const Mat4x4& m) noexcept {
-    const __m128 c0 = HX_BIT_CAST(__m128, m.columns[0]);
-    const __m128 c1 = HX_BIT_CAST(__m128, m.columns[1]);
-    const __m128 c2 = HX_BIT_CAST(__m128, m.columns[2]);
-    const __m128 c3 = HX_BIT_CAST(__m128, m.columns[3]);
+    const __m128 c0 = _mm_loadu_ps(&m.columns[0].x);
+    const __m128 c1 = _mm_loadu_ps(&m.columns[1].x);
+    const __m128 c2 = _mm_loadu_ps(&m.columns[2].x);
+    const __m128 c3 = _mm_loadu_ps(&m.columns[3].x);
 #if HX_ASSERT_LEVEL >= 1
     // Compute the row one-norm product up front so c0..c3 die before cofactor pressure.
     const __m128 sign_mask = _mm_set1_ps(-0.0f);
@@ -392,7 +415,7 @@ namespace detail {
     const __m128 out_z = _mm_sub_ps(out_sum, out_sum);
     const int out_mask = _mm_movemask_ps(_mm_cmpeq_ps(out_z, _mm_setzero_ps()));
     if (HX_EXPECT((det_mask & out_mask) != 15, 0)) {
-        const Mat4x4 fb = inverse_f32_fallback(m);
+        const Mat4x4 fb = inverse_f32_fallback_cold(m);
         out0 = HX_BIT_CAST(__m128, fb.columns[0]);
         out1 = HX_BIT_CAST(__m128, fb.columns[1]);
         out2 = HX_BIT_CAST(__m128, fb.columns[2]);

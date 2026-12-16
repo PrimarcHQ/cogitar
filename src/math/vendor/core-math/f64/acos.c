@@ -24,6 +24,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+// Modified: exceptional exits return canonical quiet NaN (0x7ff8000000000000).
+
 /* References:
    [1] Handbook of Mathematical Functions, Milton Abramowitz and Irene A.
    Stegun, https://personal.math.ubc.ca/~cbm/aands/abramowitz_and_stegun.pdf
@@ -188,11 +190,12 @@ double cr_acos (double x){
     f0l = off[k][1];
     if(HX_EXPECT(ax>=0x7fe0000000000000ull, 0)){ // |x| >= 1
       if(ax==0x7fe0000000000000ull) return f0h + f0l; // |x| = 1
-      if(ax>0xffe0000000000000ull) return x + x; // nan
+      b64u64_u qnan = {.u = 0x7ff8000000000000ull};
+      if(ax>0xffe0000000000000ull) return qnan.f; // nan
 #ifdef CORE_MATH_SUPPORT_ERRNO
       errno = EDOM;
 #endif
-      return 0./0.; // |x|>1
+      return qnan.f; // |x|>1
     }
     /* For x>0.5 we use range reduction for double angle formula
        acos(x) = 2*asin(sqrt((1-x)/2)) and for x<-0.5, acos(x) = pi -

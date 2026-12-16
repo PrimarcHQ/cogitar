@@ -11,6 +11,20 @@ cpu::KernelTier effective_kernel_tier() noexcept;
 }
 
 namespace hx::math::fast {
+namespace f64_fallback {
+
+#define HX_FAST_FALLBACK(prefix, name) \
+    f64 name(f64 x) noexcept { return prefix##name(x); }
+#define HX_FAST_PAIR_FALLBACK(prefix, name) \
+    f64 name(f64 x, f64 y) noexcept { return prefix##name(x, y); }
+HX_FAST64_UNARY(HX_FAST_FALLBACK, cogitar_fast64_scalar_)
+HX_FAST64_BINARY(HX_FAST_PAIR_FALLBACK, cogitar_fast64_scalar_)
+f64 exp(f64 x) noexcept { return math::exp(x); }
+#undef HX_FAST_FALLBACK
+#undef HX_FAST_PAIR_FALLBACK
+
+}
+
 namespace {
 
 struct Kernels {
@@ -87,13 +101,11 @@ cpu::KernelTier batch_kernel_tier() noexcept {
 }
 
 #define HX_FAST_API(prefix, name) \
-    f64 name(f64 x) noexcept { return prefix##name(x); } \
     void name(std::span<const f64> in, std::span<f64> out) noexcept { \
         check_spans(in, out); \
         selected_kernels().name(in.data(), out.data(), in.size()); \
     }
 #define HX_FAST_PAIR_API(prefix, name) \
-    f64 name(f64 a, f64 b) noexcept { return prefix##name(a, b); } \
     void name(std::span<const f64> a, std::span<const f64> b, std::span<f64> out) noexcept { \
         check_spans(a, out); \
         check_spans(b, out); \
@@ -101,6 +113,7 @@ cpu::KernelTier batch_kernel_tier() noexcept {
     }
 HX_FAST64_UNARY(HX_FAST_API, cogitar_fast64_scalar_)
 HX_FAST64_BINARY(HX_FAST_PAIR_API, cogitar_fast64_scalar_)
+void exp(std::span<const f64> in, std::span<f64> out) noexcept { math::exp(in, out); }
 #undef HX_FAST_API
 #undef HX_FAST_PAIR_API
 
