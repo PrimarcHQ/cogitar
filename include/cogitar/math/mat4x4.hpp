@@ -113,6 +113,11 @@ template <int lane>
     const __m128 first =
         _mm_add_ps(matrix_product_x86(a0, column.x), matrix_product_x86(a1, column.y));
     const __m128 second = _mm_add_ps(first, matrix_product_x86(a2, column.z));
+#if defined(__GNUC__) || defined(__clang__)
+    if (__builtin_constant_p(column.w) && column.w == 1.0f) {
+        return HX_BIT_CAST(Vec4, _mm_add_ps(second, a3));
+    }
+#endif
     return HX_BIT_CAST(Vec4, _mm_add_ps(second, matrix_product_x86(a3, column.w)));
 }
 

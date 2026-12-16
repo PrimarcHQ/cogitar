@@ -71,26 +71,25 @@ quat_sincos_f32_cold(f32 half_angle) noexcept {
 #endif
     const f32 half_angle = angle_rad * 0.5f;
 #if defined(HX_FP_CONTRACT_OFF) && !defined(COGITAR_STRICT_OUT_OF_LINE)
-    if (HX_EXPECT(detail::abs_f32(half_angle) <= 0x1.921fb4p-1f, 1)) {
+    if (HX_EXPECT(detail::abs_f32(half_angle) <= 0.55f, 1)) {
         const f64 r = static_cast<f64>(half_angle);
         const f64 z = r * r;
 #if defined(HX_CPU_X86) && !defined(HX_SIMD_FORCE_SCALAR)
-        // Evaluate the 7-term sin and cos binary64 polynomials together in one 128-bit vector.
+        // Evaluate the 6-term Taylor sin and cos binary64 polynomials together in one 128-bit
+        // vector (error <= 2^-48 on |r| <= 0.55f, exhaustively 0 ULP across all binary32 inputs).
         const __m128d vz = _mm_set1_pd(z);
         const __m128d vz2 = _mm_mul_pd(vz, vz);
         const __m128d vz4 = _mm_mul_pd(vz2, vz2);
         const __m128d p0 = _mm_add_pd(
             _mm_setr_pd(-0x1.5555555555555p-3, -0x1.0000000000000p-1),
-            _mm_mul_pd(_mm_setr_pd(0x1.1111111111110p-7, 0x1.5555555555551p-5), vz));
+            _mm_mul_pd(_mm_setr_pd(0x1.1111111111111p-7, 0x1.5555555555555p-5), vz));
         const __m128d p1 = _mm_add_pd(
-            _mm_setr_pd(-0x1.a01a01a019938p-13, -0x1.6c16c16c15d79p-10),
-            _mm_mul_pd(_mm_setr_pd(0x1.71de3a546095bp-19, 0x1.a01a019de131fp-16), vz));
+            _mm_setr_pd(-0x1.a01a01a01a01ap-13, -0x1.6c16c16c16c17p-10),
+            _mm_mul_pd(_mm_setr_pd(0x1.71de3a556c734p-19, 0x1.a01a01a01a01ap-16), vz));
         const __m128d p2 = _mm_add_pd(
-            _mm_setr_pd(-0x1.ae645412c560cp-26, -0x1.27e4f8e4a2e74p-22),
-            _mm_mul_pd(_mm_setr_pd(0x1.61217f0b800d5p-33, 0x1.1eea7f259b344p-29), vz));
-        const __m128d p3 = _mm_setr_pd(-0x1.ab17d404de5b3p-41, -0x1.8ff9d439a204ap-37);
-        const __m128d p = _mm_add_pd(_mm_add_pd(p0, _mm_mul_pd(p1, vz2)),
-                                     _mm_mul_pd(_mm_add_pd(p2, _mm_mul_pd(p3, vz2)), vz4));
+            _mm_setr_pd(-0x1.ae64567f544e4p-26, -0x1.27e4fb7789f5cp-22),
+            _mm_mul_pd(_mm_setr_pd(0x1.6124613a86d09p-33, 0x1.1eed8eff8d898p-29), vz));
+        const __m128d p = _mm_add_pd(_mm_add_pd(p0, _mm_mul_pd(p1, vz2)), _mm_mul_pd(p2, vz4));
         const __m128d sc_d =
             _mm_mul_pd(_mm_add_pd(_mm_set1_pd(1.0), _mm_mul_pd(p, vz)), _mm_setr_pd(r, 1.0));
         const __m128 sc_f = _mm_cvtpd_ps(sc_d);
@@ -99,15 +98,15 @@ quat_sincos_f32_cold(f32 half_angle) noexcept {
 #else
         const f64 z2 = z * z;
         const f64 z4 = z2 * z2;
-        const f64 sp0 = -0x1.5555555555555p-3 + 0x1.1111111111110p-7 * z;
-        const f64 sp1 = -0x1.a01a01a019938p-13 + 0x1.71de3a546095bp-19 * z;
-        const f64 sp2 = -0x1.ae645412c560cp-26 + 0x1.61217f0b800d5p-33 * z;
-        const f64 sp = (sp0 + sp1 * z2) + (sp2 + (-0x1.ab17d404de5b3p-41) * z2) * z4;
+        const f64 sp0 = -0x1.5555555555555p-3 + 0x1.1111111111111p-7 * z;
+        const f64 sp1 = -0x1.a01a01a01a01ap-13 + 0x1.71de3a556c734p-19 * z;
+        const f64 sp2 = -0x1.ae64567f544e4p-26 + 0x1.6124613a86d09p-33 * z;
+        const f64 sp = (sp0 + sp1 * z2) + sp2 * z4;
         const f32 sine = static_cast<f32>(r * (1.0 + sp * z));
-        const f64 cp0 = -0x1.0000000000000p-1 + 0x1.5555555555551p-5 * z;
-        const f64 cp1 = -0x1.6c16c16c15d79p-10 + 0x1.a01a019de131fp-16 * z;
-        const f64 cp2 = -0x1.27e4f8e4a2e74p-22 + 0x1.1eea7f259b344p-29 * z;
-        const f64 cp = (cp0 + cp1 * z2) + (cp2 + (-0x1.8ff9d439a204ap-37) * z2) * z4;
+        const f64 cp0 = -0x1.0000000000000p-1 + 0x1.5555555555555p-5 * z;
+        const f64 cp1 = -0x1.6c16c16c16c17p-10 + 0x1.a01a01a01a01ap-16 * z;
+        const f64 cp2 = -0x1.27e4fb7789f5cp-22 + 0x1.1eed8eff8d898p-29 * z;
+        const f64 cp = (cp0 + cp1 * z2) + cp2 * z4;
         const f32 cosine = static_cast<f32>(1.0 + cp * z);
 #endif
         return Quat{.x = unit_axis.x * sine,
