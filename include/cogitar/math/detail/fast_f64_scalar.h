@@ -53,7 +53,9 @@ HX_FAST_F64_INLINE ff f_mul_vec(ff a, ff b) {
 #elif defined(HX_FAST_F64_HAS_MUL_BARRIER)
     return __builtin_assoc_barrier(a * b);
 #elif defined(__cplusplus) && defined(__clang__) && defined(HX_CPU_X86)
-    return __builtin_fmin(a * b, __builtin_inf());
+    ff inf = __builtin_bit_cast(ff, UINT64_C(0x7ff0000000000000));
+    __asm__("" : "+x"(inf));
+    return __builtin_fmin(a * b, inf);
 #else
     return f_mul(a, b);
 #endif

@@ -222,8 +222,10 @@ HX_FAST_F32_INLINE ff eval_exp(ff x) {
 
 HX_FAST_F32_INLINE ff eval_log_with_bias(fu bits, fu exp_bias) {
     // Factored symmetric [2/3] minimax rational on [sqrt(2)/2, sqrt(2)] in residual form
-    // u - u^2 * (m + a1) * (m + a2) / ((m + 1) * (m + q1) * (m + q2)): all roots are negative,
-    // no product feeds an addition so FMA contraction cannot occur, and no table loads are needed.
+    // u - u^2 * (m + a1) * (m + a2) / ((m + 1) * (m + q1) * (m + q2)): all roots are negative and
+    // no table loads are needed. Contraction cannot change the result, so no product needs a
+    // barrier: the rational's products feed only products or the division, and the e * ln2
+    // products below are exact.
     const fu bits_adj = u_add(bits, u_splat(0x00800000u - 0x003504f4u));
     const fu scale = u_sub(u_shr23(bits_adj), u_add(u_splat(127u), exp_bias));
     const ff m = f_from_bits(u_add(u_and(bits_adj, u_splat(0x007fffffu)), u_splat(0x3f3504f4u)));

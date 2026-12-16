@@ -181,39 +181,32 @@ HX_FAST_F64_INLINE ff eval_acos(ff x) {
     return f_select(small, f_sub(f_splat(HX_HALF_PI), f_flip_sign(s, x)), large);
 }
 
-HX_FAST_F64_INLINE ff atan_poly10(ff r) {
-    // 10-term odd minimax residual on [-tan(pi/8), tan(pi/8)] evaluated via Estrin (<= 2 ULP).
-    const ff z = f_sqr_vec(r);
-    const ff z2 = f_sqr_vec(z);
-    const ff z4 = f_sqr_vec(z2);
-    const ff z8 = f_sqr_vec(z4);
-    const ff p0 = f_madd_vec(f_splat(0x1.9999999990a9fp-3), z, f_splat(-0x1.5555555555546p-2));
-    const ff p1 = f_madd_vec(f_splat(0x1.c71c6dd1ca28cp-4), z, f_splat(-0x1.2492491dd4b29p-3));
-    const ff p2 = f_madd_vec(f_splat(0x1.3b068efc532d3p-4), z, f_splat(-0x1.745c7f8421f5cp-4));
-    const ff p3 = f_madd_vec(f_splat(0x1.d5eb9ad0804d0p-5), z, f_splat(-0x1.105e40d85ead1p-4));
-    const ff p4 = f_madd_vec(f_splat(0x1.74bea059cee82p-6), z, f_splat(-0x1.6f4657797fec4p-5));
-    const ff q0 = f_madd_vec(p1, z2, p0);
-    const ff q1 = f_madd_vec(p3, z2, p2);
-    const ff p = f_madd_vec(p4, z8, f_madd_vec(q1, z4, q0));
-    return f_madd_vec(p, f_mul_vec(r, z), r);
+// The asm barrier (fenced) is free for atan2, whose loops cannot vectorize past its fallback call;
+// call-free atan keeps the vectorizable f_mul_vec. The flag is a constant after inlining.
+HX_FAST_F64_INLINE ff madd_kind(ff a, ff b, ff c, int fenced) {
+    return fenced ? f_madd(a, b, c) : f_madd_vec(a, b, c);
 }
 
-HX_FAST_F64_INLINE ff atan_poly10_fenced(ff r) {
-    // atan_poly10 for atan2, whose validity branch would let Clang fold the f_mul_vec barrier.
+HX_FAST_F64_INLINE ff atan_poly10(ff r, int fenced) {
     // 10-term odd minimax residual on [-tan(pi/8), tan(pi/8)] evaluated via Estrin (<= 2 ULP).
     const ff z = f_sqr_vec(r);
     const ff z2 = f_sqr_vec(z);
     const ff z4 = f_sqr_vec(z2);
     const ff z8 = f_sqr_vec(z4);
-    const ff p0 = f_madd(f_splat(0x1.9999999990a9fp-3), z, f_splat(-0x1.5555555555546p-2));
-    const ff p1 = f_madd(f_splat(0x1.c71c6dd1ca28cp-4), z, f_splat(-0x1.2492491dd4b29p-3));
-    const ff p2 = f_madd(f_splat(0x1.3b068efc532d3p-4), z, f_splat(-0x1.745c7f8421f5cp-4));
-    const ff p3 = f_madd(f_splat(0x1.d5eb9ad0804d0p-5), z, f_splat(-0x1.105e40d85ead1p-4));
-    const ff p4 = f_madd(f_splat(0x1.74bea059cee82p-6), z, f_splat(-0x1.6f4657797fec4p-5));
-    const ff q0 = f_madd(p1, z2, p0);
-    const ff q1 = f_madd(p3, z2, p2);
-    const ff p = f_madd(p4, z8, f_madd(q1, z4, q0));
-    return f_madd(p, f_mul(r, z), r);
+    const ff p0 = madd_kind(f_splat(0x1.9999999990a9fp-3), z,
+                            f_splat(-0x1.5555555555546p-2), fenced);
+    const ff p1 = madd_kind(f_splat(0x1.c71c6dd1ca28cp-4), z,
+                            f_splat(-0x1.2492491dd4b29p-3), fenced);
+    const ff p2 = madd_kind(f_splat(0x1.3b068efc532d3p-4), z,
+                            f_splat(-0x1.745c7f8421f5cp-4), fenced);
+    const ff p3 = madd_kind(f_splat(0x1.d5eb9ad0804d0p-5), z,
+                            f_splat(-0x1.105e40d85ead1p-4), fenced);
+    const ff p4 = madd_kind(f_splat(0x1.74bea059cee82p-6), z,
+                            f_splat(-0x1.6f4657797fec4p-5), fenced);
+    const ff q0 = madd_kind(p1, z2, p0, fenced);
+    const ff q1 = madd_kind(p3, z2, p2, fenced);
+    const ff p = madd_kind(p4, z8, madd_kind(q1, z4, q0, fenced), fenced);
+    return madd_kind(p, fenced ? f_mul(r, z) : f_mul_vec(r, z), r, fenced);
 }
 
 HX_FAST_F64_INLINE ff eval_atan(ff x) {
@@ -224,7 +217,7 @@ HX_FAST_F64_INLINE ff eval_atan(ff x) {
     const ff num = f_select(gt_hi, f_splat(-1.0), f_sub(a, f_splat(1.0)));
     const ff den = f_select(gt_hi, a, f_add(a, f_splat(1.0)));
     const ff r = f_select(gt_lo, f_div(num, den), a);
-    const ff theta = atan_poly10(r);
+    const ff theta = atan_poly10(r, 0);
     const ff offset = f_select(gt_hi, f_splat(HX_HALF_PI),
                                f_select(gt_lo, f_splat(0.5 * HX_HALF_PI), f_splat(0.0)));
     return f_flip_sign(f_add(offset, theta), x);
@@ -242,7 +235,7 @@ HX_FAST_F64_INLINE ff eval_atan2(ff y, ff x) {
     const ff num = f_select(gt, f_sub(half_s, half_l), small);
     const ff den = f_select(gt, f_add(half_s, half_l), large);
     const ff theta = f_add(f_select(gt, f_splat(0.5 * HX_HALF_PI), f_splat(0.0)),
-                           atan_poly10_fenced(f_div(num, den)));
+                           atan_poly10(f_div(num, den), 1));
     const ff value = f_select(f_le(b, a), theta, f_sub(f_splat(HX_HALF_PI), theta));
     return f_flip_sign(f_select(f_le(f_splat(0.0), x), value,
                                 f_sub(f_splat(2.0 * HX_HALF_PI), value)), y);
