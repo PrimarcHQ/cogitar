@@ -103,17 +103,15 @@ HX_FAST_F32_INLINE ff eval_tan(ff x) {
     ff r = f_madd(q, f_splat(-0x1.921f00p0f), a);
     r = f_madd(q, f_splat(-0x1.6a8800p-17f), r);
     r = f_madd(q, f_splat(-0x1.0b4612p-34f), r);
-    const ff z = f_mul(r, r);
-    const ff z2 = f_mul(z, z);
-    const ff z4 = f_mul(z2, z2);
-    const ff p0 = f_madd(f_splat(0x1.11168ep-3f), z, f_splat(0x1.555550p-2f));
-    const ff p1 = f_madd(f_splat(0x1.7b8872p-6f), z, f_splat(0x1.b883e4p-5f));
-    const ff p2 = f_madd(f_splat(0x1.0e7d68p-7f), z, f_splat(0x1.4db45ep-8f));
-    const ff p = f_madd(p2, z4, f_madd(p1, z2, p0));
-    const ff t = f_madd(p, f_mul(r, z), r);
+    const ff z = f_mul_vec(r, r);
+    // Exact-integer [5/4] Pade rational on [-pi/4, pi/4]: shares one division with odd quadrants.
+    const ff p = f_madd_vec(f_sub(z, f_splat(105.0f)), z, f_splat(945.0f));
+    const ff qv = f_madd_vec(f_madd_vec(f_splat(15.0f), z, f_splat(-420.0f)), z, f_splat(945.0f));
+    const ff rp = f_mul_vec(r, p);
     const fm odd = u_eq(u_and(qi, u_splat(1)), u_splat(1));
-    const ff res = f_select(odd, f_div(f_splat(-1.0f), t), t);
-    return f_flip_sign(res, x);
+    const ff num = f_select(odd, f_neg(qv), rp);
+    const ff den = f_select(odd, rp, qv);
+    return f_flip_sign(f_div(num, den), x);
 }
 
 // Minimax polynomial for acos(a) / sqrt(1 - a) on [0, 1] with exact c0 = pi/2.
@@ -182,16 +180,15 @@ HX_FAST_F32_INLINE ff eval_atan(ff x) {
 }
 
 HX_FAST_F32_INLINE ff atan_unit(ff r) {
-    // Minimax odd residual on [0, 1] evaluated via a balanced Estrin tree.
+    // 7-term odd minimax residual on [0, 1] evaluated via a balanced Estrin tree (<= 3 ULP).
     const ff z = f_sqr_vec(r);
     const ff z2 = f_sqr_vec(z);
     const ff z4 = f_sqr_vec(z2);
-    const ff p0 = f_madd_vec(f_splat(0x1.9992b0p-3f), z, f_splat(-0x1.55554ep-2f));
-    const ff p1 = f_madd_vec(f_splat(0x1.bd0fbep-4f), z, f_splat(-0x1.23fbfap-3f));
-    const ff p2 = f_madd_vec(f_splat(0x1.90b4c4p-5f), z, f_splat(-0x1.48139ap-4f));
-    const ff p3 = f_madd_vec(f_splat(0x1.fad23ap-9f), z, f_splat(-0x1.481e44p-6f));
+    const ff p0 = f_madd_vec(f_splat(0x1.99099cp-3f), z, f_splat(-0x1.5552d8p-2f));
+    const ff p1 = f_madd_vec(f_splat(0x1.964d98p-4f), z, f_splat(-0x1.1f43dap-3f));
+    const ff p2 = f_madd_vec(f_splat(0x1.8b9b1cp-6f), z, f_splat(-0x1.e6d59ap-5f));
     const ff q0 = f_madd_vec(p1, z2, p0);
-    const ff q1 = f_madd_vec(p3, z2, p2);
+    const ff q1 = f_madd_vec(f_splat(-0x1.30c178p-8f), z2, p2);
     const ff p = f_madd_vec(q1, z4, q0);
     return f_madd_vec(p, f_mul_vec(r, z), r);
 }

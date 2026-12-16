@@ -8,7 +8,7 @@ extern "C" {
 
 #define HX_FAST64_UNARY(APPLY, prefix) \
     APPLY(prefix, sin) APPLY(prefix, cos) APPLY(prefix, tan) APPLY(prefix, asin) \
-    APPLY(prefix, acos) APPLY(prefix, atan) APPLY(prefix, exp) APPLY(prefix, log)
+    APPLY(prefix, acos) APPLY(prefix, atan) APPLY(prefix, log)
 #define HX_FAST64_BINARY(APPLY, prefix) APPLY(prefix, atan2) APPLY(prefix, pow)
 
 #define HX_FAST64_SCALAR_DECL(prefix, name) double prefix##name(double);

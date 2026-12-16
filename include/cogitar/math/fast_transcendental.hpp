@@ -205,7 +205,6 @@ HX_FAST_F64_COLD inline f64 sin(f64 x) noexcept { return math::sin(x); }
 HX_FAST_F64_COLD inline f64 cos(f64 x) noexcept { return math::cos(x); }
 HX_FAST_F64_COLD inline f64 tan(f64 x) noexcept { return math::tan(x); }
 HX_FAST_F64_COLD inline f64 atan2(f64 y, f64 x) noexcept { return math::atan2(y, x); }
-HX_FAST_F64_COLD inline f64 exp(f64 x) noexcept { return math::exp(x); }
 HX_FAST_F64_COLD inline f64 log(f64 x) noexcept { return math::log(x); }
 HX_FAST_F64_COLD inline f64 pow(f64 x, f64 y) noexcept { return math::pow(x, y); }
 #undef HX_FAST_F64_COLD
@@ -251,10 +250,7 @@ HX_FAST_F64_COLD inline f64 pow(f64 x, f64 y) noexcept { return math::pow(x, y);
     return f64_cold::atan2(y, x);
 }
 
-[[nodiscard]] HX_FORCE_INLINE f64 exp(f64 x) noexcept {
-    if (HX_EXPECT(f64_detail::valid_exp(x), 1)) return f64_detail::eval_exp(x);
-    return f64_cold::exp(x);
-}
+[[nodiscard]] HX_FORCE_INLINE f64 exp(f64 x) noexcept { return math::exp(x); }
 
 [[nodiscard]] HX_FORCE_INLINE f64 log(f64 x) noexcept {
     if (HX_EXPECT(f64_detail::valid_log(x), 1)) return f64_detail::eval_log(x);

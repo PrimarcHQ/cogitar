@@ -22,7 +22,14 @@ HX_FAST_F64_INLINE fm valid_asin(ff x) { return f_le(f_abs(x), f_splat(1.0)); }
 HX_FAST_F64_INLINE fm valid_acos(ff x) { return valid_asin(x); }
 HX_FAST_F64_INLINE fm valid_atan(ff x) { return f_le(f_abs(x), f_splat(DBL_MAX)); }
 HX_FAST_F64_INLINE fm valid_atan2(ff y, ff x) {
+#if defined(__cplusplus) || HX_FAST_WIDTH == 1
+    const fu ay = u_and(f_bits(y), u_splat(UINT64_MAX >> 1));
+    const fu ax = u_and(f_bits(x), u_splat(UINT64_MAX >> 1));
+    return (ay - UINT64_C(0x0010000000000000)) < UINT64_C(0x7fe0000000000000) &&
+           (ax - UINT64_C(0x0010000000000000)) < UINT64_C(0x7fe0000000000000);
+#else
     return m_and(f_between(f_abs(y), DBL_MIN, DBL_MAX), f_between(f_abs(x), DBL_MIN, DBL_MAX));
+#endif
 }
 HX_FAST_F64_INLINE fm valid_exp(ff x) { return f_between(x, -708.0, 0x1.62e42fefa39efp+9); }
 HX_FAST_F64_INLINE fm valid_exp_fast(ff x) { return f_between(x, -708.0, 709.0); }
