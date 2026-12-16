@@ -17,9 +17,6 @@ namespace hx::math::fast::f32_detail {
 #if __has_builtin(__builtin_assoc_barrier)
 #define HX_FAST_F32_HAS_MUL_BARRIER
 #endif
-#if __has_builtin(__builtin_canonicalizef)
-#define HX_FAST_F32_HAS_CANONICALIZE
-#endif
 #if __has_builtin(__builtin_elementwise_sqrt)
 #define HX_FAST_F32_HAS_ELEM_SQRT
 #endif
@@ -51,15 +48,14 @@ HX_FAST_F32_INLINE ff f_mul(ff a, ff b) {
     return a * b;
 #endif
 }
-// Vectorizable unfused product: prevents FMA contraction without inline assembly so loops
-// over call-free scalar functions can auto-vectorize to unfused SIMD.
+// Unfused product that stays vectorizable where the compiler offers a barrier without inline
+// assembly. Clang's __builtin_canonicalizef is not used: once SLP packs two such products into
+// <2 x float>, clang 20 and 22 crash widening the vector on x86.
 HX_FAST_F32_INLINE ff f_mul_vec(ff a, ff b) {
 #ifdef HX_FP_CONTRACT_OFF
     return a * b;
 #elif defined(HX_FAST_F32_HAS_MUL_BARRIER)
     return __builtin_assoc_barrier(a * b);
-#elif defined(__cplusplus) && defined(HX_FAST_F32_HAS_CANONICALIZE)
-    return __builtin_canonicalizef(a * b);
 #else
     return f_mul(a, b);
 #endif
@@ -120,7 +116,6 @@ HX_FAST_F32_INLINE fm f_is_pos_normal(ff x) { return f_bits(x) - 0x00800000u < 0
 
 #undef HX_FAST_F32_INLINE
 #undef HX_FAST_F32_HAS_MUL_BARRIER
-#undef HX_FAST_F32_HAS_CANONICALIZE
 #undef HX_FAST_F32_HAS_ELEM_SQRT
 #undef HX_FAST_F32_SCALAR_SSE2
 #ifdef __cplusplus
