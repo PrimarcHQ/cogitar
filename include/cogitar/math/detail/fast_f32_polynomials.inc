@@ -103,11 +103,11 @@ HX_FAST_F32_INLINE ff eval_tan(ff x) {
     ff r = f_madd(q, f_splat(-0x1.921f00p0f), a);
     r = f_madd(q, f_splat(-0x1.6a8800p-17f), r);
     r = f_madd(q, f_splat(-0x1.0b4612p-34f), r);
-    const ff z = f_mul_vec(r, r);
+    const ff z = f_mul(r, r);
     // Exact-integer [5/4] Pade rational on [-pi/4, pi/4]: shares one division with odd quadrants.
-    const ff p = f_madd_vec(f_sub(z, f_splat(105.0f)), z, f_splat(945.0f));
-    const ff qv = f_madd_vec(f_madd_vec(f_splat(15.0f), z, f_splat(-420.0f)), z, f_splat(945.0f));
-    const ff rp = f_mul_vec(r, p);
+    const ff p = f_madd(f_sub(z, f_splat(105.0f)), z, f_splat(945.0f));
+    const ff qv = f_madd(f_madd(f_splat(15.0f), z, f_splat(-420.0f)), z, f_splat(945.0f));
+    const ff rp = f_mul(r, p);
     const fm odd = u_eq(u_and(qi, u_splat(1)), u_splat(1));
     const ff num = f_select(odd, f_neg(qv), rp);
     const ff den = f_select(odd, rp, qv);
@@ -185,13 +185,13 @@ HX_FAST_F32_INLINE ff atan_unit(ff r) {
     const ff z = f_sqr_vec(r);
     const ff z2 = f_sqr_vec(z);
     const ff z4 = f_sqr_vec(z2);
-    const ff p0 = f_madd_vec(f_splat(0x1.99099cp-3f), z, f_splat(-0x1.5552d8p-2f));
-    const ff p1 = f_madd_vec(f_splat(0x1.964d98p-4f), z, f_splat(-0x1.1f43dap-3f));
-    const ff p2 = f_madd_vec(f_splat(0x1.8b9b1cp-6f), z, f_splat(-0x1.e6d59ap-5f));
-    const ff q0 = f_madd_vec(p1, z2, p0);
-    const ff q1 = f_madd_vec(f_splat(-0x1.30c178p-8f), z2, p2);
-    const ff p = f_madd_vec(q1, z4, q0);
-    return f_madd_vec(p, f_mul_vec(r, z), r);
+    const ff p0 = f_madd(f_splat(0x1.99099cp-3f), z, f_splat(-0x1.5552d8p-2f));
+    const ff p1 = f_madd(f_splat(0x1.964d98p-4f), z, f_splat(-0x1.1f43dap-3f));
+    const ff p2 = f_madd(f_splat(0x1.8b9b1cp-6f), z, f_splat(-0x1.e6d59ap-5f));
+    const ff q0 = f_madd(p1, z2, p0);
+    const ff q1 = f_madd(f_splat(-0x1.30c178p-8f), z2, p2);
+    const ff p = f_madd(q1, z4, q0);
+    return f_madd(p, f_mul(r, z), r);
 }
 
 HX_FAST_F32_INLINE ff eval_atan2(ff y, ff x) {
@@ -230,14 +230,17 @@ HX_FAST_F32_INLINE ff eval_log_with_bias(fu bits, fu exp_bias) {
     const ff e = f_from_integer(scale);
     const ff u = f_sub(m, f_splat(1.0f));
     const ff u2 = f_sqr_vec(u);
-    const ff num = f_mul_vec(u2, f_mul_vec(f_add(m, f_splat(0x1.cd92eep-2f)),
-                                           f_add(m, f_splat(0x1.7c50bap+2f))));
-    const ff den = f_mul_vec(f_mul_vec(f_add(m, f_splat(1.0f)), f_add(m, f_splat(0x1.01be14p-3f))),
-                             f_add(m, f_splat(0x1.fc89e2p+2f)));
+    // These products feed only a product or the division, so they need no contraction barrier.
+    const ff num = f_mul_unfenced(u2, f_mul_unfenced(f_add(m, f_splat(0x1.cd92eep-2f)),
+                                                     f_add(m, f_splat(0x1.7c50bap+2f))));
+    const ff den = f_mul_unfenced(
+        f_mul_unfenced(f_add(m, f_splat(1.0f)), f_add(m, f_splat(0x1.01be14p-3f))),
+        f_add(m, f_splat(0x1.fc89e2p+2f)));
     const ff tail = f_div(num, den);
-    // Both ln2 parts have <= 16 significant bits so e * ln2_{hi,lo} is exact for |e| <= 150.
-    const ff base = f_madd_vec(e, f_splat(0x1.62e400p-1f),
-                               f_madd_vec(e, f_splat(0x1.7f7ep-20f), u));
+    // Both ln2 parts have <= 16 significant bits so e * ln2_{hi,lo} is exact for |e| <= 150, and a
+    // fused multiply-add rounds the same as the unfused pair.
+    const ff base = f_add(f_mul_unfenced(e, f_splat(0x1.62e400p-1f)),
+                          f_add(f_mul_unfenced(e, f_splat(0x1.7f7ep-20f)), u));
     return f_sub(base, tail);
 }
 

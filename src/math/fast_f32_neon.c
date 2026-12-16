@@ -15,6 +15,7 @@ static inline ff f_add(ff a, ff b) { return vaddq_f32(a, b); }
 static inline ff f_sub(ff a, ff b) { return vsubq_f32(a, b); }
 static inline ff f_mul(ff a, ff b) { return vmulq_f32(a, b); }
 static inline ff f_mul_vec(ff a, ff b) { return vmulq_f32(a, b); }
+static inline ff f_mul_unfenced(ff a, ff b) { return vmulq_f32(a, b); }
 static inline ff f_sqr_vec(ff a) { return vmulq_f32(a, a); }
 static inline ff f_div(ff a, ff b) { return vdivq_f32(a, b); }
 static inline ff f_min(ff a, ff b) { return vminq_f32(a, b); }

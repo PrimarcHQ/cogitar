@@ -46,13 +46,14 @@ HX_FAST_F64_INLINE ff f_mul(ff a, ff b) {
     return a * b;
 #endif
 }
-// Clang's __builtin_canonicalize is not used, as in fast_f32_scalar.h: SLP-packed canonicalize
-// crashes clang 20 and 22 on x86.
+// Unfused product that stays vectorizable; the Clang barrier is explained in fast_f32_scalar.h.
 HX_FAST_F64_INLINE ff f_mul_vec(ff a, ff b) {
 #ifdef HX_FP_CONTRACT_OFF
     return a * b;
 #elif defined(HX_FAST_F64_HAS_MUL_BARRIER)
     return __builtin_assoc_barrier(a * b);
+#elif defined(__cplusplus) && defined(__clang__) && defined(HX_CPU_X86)
+    return __builtin_fmin(a * b, __builtin_inf());
 #else
     return f_mul(a, b);
 #endif

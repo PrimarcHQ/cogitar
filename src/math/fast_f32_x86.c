@@ -86,6 +86,7 @@ static inline ff f_add(ff a, ff b) { return HX_X86(add_ps)(a, b); }
 static inline ff f_sub(ff a, ff b) { return HX_X86(sub_ps)(a, b); }
 static inline ff f_mul(ff a, ff b) { return HX_X86(mul_ps)(a, b); }
 static inline ff f_mul_vec(ff a, ff b) { return f_mul(a, b); }
+static inline ff f_mul_unfenced(ff a, ff b) { return f_mul(a, b); }
 static inline ff f_sqr_vec(ff a) { return f_mul(a, a); }
 static inline ff f_div(ff a, ff b) { return HX_X86(div_ps)(a, b); }
 static inline ff f_min(ff a, ff b) { return HX_X86(min_ps)(a, b); }
