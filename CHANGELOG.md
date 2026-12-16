@@ -1,5 +1,15 @@
 # Release notes
 
+## Unreleased
+
+### Fixes & hardening
+
+- **Loop vectorisation with FP contraction:** Loops over fast f32 `log`, `asin`, `acos` and
+  `atan` and fast f64 `asin`, `acos` and `atan` auto-vectorise again in consumer builds that
+  enable FP contraction, without bringing back the clang 20 and 22 crash. `log` needs
+  no contraction barrier; the others keep each product rounded with a barrier the vectoriser
+  accepts. Results are bit-identical to 1.5.0.
+
 ## 1.5.0
 
 ### Speed-ups
