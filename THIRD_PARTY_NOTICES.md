@@ -104,9 +104,10 @@ and `<math.h>`. `f64/tan.c` also extends the short argument reduction to
 multiple turns for magnitudes up to 256 radians, retaining the full reduction
 near multi-turn cell boundaries and for larger arguments.
 
-`f32/sinf.c`, `f32/cosf.c`, `f32/asinf.c`, `f32/acosf.c`, `f64/tan.c`,
-`f64/atan2.c` and `f64/pow.c` now return a canonical quiet NaN at exceptional
-exits instead of passing through platform-dependent NaN signs and payloads.
+`f32/sinf.c`, `f32/cosf.c`, `f32/asinf.c`, `f32/acosf.c`, `f64/cos.c`,
+`f64/tan.c`, `f64/asin.c`, `f64/acos.c`, `f64/atan.c`, `f64/atan2.c` and
+`f64/pow.c` now return a canonical quiet NaN at exceptional exits instead of
+passing through platform-dependent NaN signs and payloads.
 
 Copyright (c) 2022-2025 Alexei Sibidanov.
 Copyright (c) 2022-2025 Paul Zimmermann and Tom Hubrecht.

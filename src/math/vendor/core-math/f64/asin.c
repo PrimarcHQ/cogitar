@@ -24,6 +24,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+// Modified: exceptional exits return canonical quiet NaN (0x7ff8000000000000).
+
 #ifdef CORE_MATH_SUPPORT_ERRNO
 #include <errno.h>
 #endif

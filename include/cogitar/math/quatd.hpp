@@ -152,7 +152,7 @@ HX_FORCE_INLINE __m128d slerp_mul_dd_pd(__m128d xh, __m128d xl, __m128d ch, __m1
     }
 
     // Compute sqrt((1 - c)*(1 + c)) and sqrt(2 - 2*c) together in one packed vsqrtpd,
-    // and both reciprocals together in one packed vdivpd (zero libm sqrt calls, zero FMA).
+    // and both reciprocals together in one packed vdivpd (zero scalar sqrt calls, zero FMA).
     const f64 sin2 = one_minus * (1.0 + abs_cos);
     const f64 tb = 2.0 - 2.0 * abs_cos;
     const __m128d roots = _mm_sqrt_pd(_mm_setr_pd(sin2, tb));

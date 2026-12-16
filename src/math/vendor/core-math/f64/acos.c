@@ -24,6 +24,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+// Modified: exceptional exits return canonical quiet NaN (0x7ff8000000000000).
+
 /* References:
    [1] Handbook of Mathematical Functions, Milton Abramowitz and Irene A.
    Stegun, https://personal.math.ubc.ca/~cbm/aands/abramowitz_and_stegun.pdf

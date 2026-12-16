@@ -25,6 +25,8 @@ SOFTWARE.
 
 */
 
+// Modified: exceptional exits return canonical quiet NaN (0x7ff8000000000000).
+
 #include <stdint.h>
 #ifdef CORE_MATH_SUPPORT_ERRNO
 #include <errno.h>

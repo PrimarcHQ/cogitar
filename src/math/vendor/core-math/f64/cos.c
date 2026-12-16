@@ -24,6 +24,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+// Modified: exceptional exits return canonical quiet NaN (0x7ff8000000000000).
+
 /* This code is adapted from sin.c. It copies the following tables
    from sin.c, which can be shared between both functions:
    pih, pil      - argument reduction for x < 2^31
