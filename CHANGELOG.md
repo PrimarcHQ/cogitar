@@ -1,5 +1,19 @@
 # Release notes
 
+## Unreleased
+
+### Fixes & hardening
+
+- **Loop vectorisation with FP contraction:** Loops over fast f32 `log`, `asin`, `acos` and
+  `atan` and fast f64 `asin`, `acos` and `atan` auto-vectorise again in consumer builds that
+  enable FP contraction, without bringing back the clang 20 and 22 crash. `log` needs
+  no contraction barrier; the others keep each product rounded with a barrier the vectoriser
+  accepts. Results are bit-identical to 1.5.0, including when the consumer clamps the input
+  first.
+- **Finite-math flags:** The fast headers now refuse `-ffinite-math-only` (`__FINITE_MATH_ONLY__`)
+  as they refuse `-ffast-math`; define `COGITAR_FAST_F32_OUT_OF_LINE` /
+  `COGITAR_FAST_F64_OUT_OF_LINE` to opt out. `-fno-honor-nans` is documented as unsupported.
+
 ## 1.5.0
 
 ### Speed-ups

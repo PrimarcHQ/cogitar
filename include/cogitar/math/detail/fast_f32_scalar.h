@@ -48,18 +48,30 @@ HX_FAST_F32_INLINE ff f_mul(ff a, ff b) {
     return a * b;
 #endif
 }
-// Unfused product that stays vectorizable where the compiler offers a barrier without inline
-// assembly. Clang's __builtin_canonicalizef is not used: once SLP packs two such products into
-// <2 x float>, clang 20 and 22 crash widening the vector on x86.
+// Unfused product that loops over call-free kernels can still auto-vectorize.
 HX_FAST_F32_INLINE ff f_mul_vec(ff a, ff b) {
 #ifdef HX_FP_CONTRACT_OFF
     return a * b;
 #elif defined(HX_FAST_F32_HAS_MUL_BARRIER)
     return __builtin_assoc_barrier(a * b);
+#elif defined(__cplusplus) && defined(__clang__) && defined(HX_CPU_X86)
+    // p < inf ? p : inf is p for every non-NaN p, so -ffp-contract=fast finds no fmul feeding the
+    // addition, yet it is one minss/minps and vectorizes. A NaN product becomes +inf; the wrappers
+    // replace those lanes. The +inf passes through an empty asm so Clang cannot fold the select
+    // even where it proves p is not NaN (a clamped input or a validity branch); the asm is
+    // loop-invariant, so loops hoist it. The select, not fmin, avoids the NaN fix-ups an opaque
+    // fmin operand needs. __builtin_canonicalizef is not used: SLP-packed into <2 x float>, it
+    // crashes clang 20 and 22 on x86.
+    ff inf = __builtin_bit_cast(ff, 0x7f800000u);
+    __asm__("" : "+x"(inf));
+    const ff product = a * b;
+    return product < inf ? product : inf;
 #else
     return f_mul(a, b);
 #endif
 }
+// Product for sites where contraction provably leaves the result unchanged, so no barrier.
+HX_FAST_F32_INLINE ff f_mul_unfenced(ff a, ff b) { return a * b; }
 HX_FAST_F32_INLINE ff f_sqr_vec(ff a) { return a * a; }
 HX_FAST_F32_INLINE ff f_div(ff a, ff b) { return a / b; }
 HX_FAST_F32_INLINE ff f_madd(ff a, ff b, ff c) { return f_add(f_mul(a, b), c); }

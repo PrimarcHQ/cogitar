@@ -131,15 +131,18 @@ maxima at `90eff69` on the original `pow` domain.
 The public C++ inline path and the C scalar kernel share the same
 polynomials. If the compiler provides [`__builtin_assoc_barrier`][gcc-barrier],
 the inline path uses it on each product to block contraction even after
-inlining. Clang on x86-64 (including clang-cl) uses an empty register
-barrier, as in `mat4x4.hpp`. Other compilers without the builtin, including
-native MSVC, use the unfused library kernel.
+inlining. Clang on x86-64 (including clang-cl) has no such builtin; it uses the
+two barriers described under the call-free paths below. Other compilers without
+the builtin, including native MSVC, use the unfused library kernel.
 [Clang documents][clang-fp] that `-ffp-contract=fast`
 overrides `contract(off)`. On Apple Clang 21, marking only the product strict
 prevented inlining, and forcing it to inline reintroduced the fused instruction.
 
-With `__FAST_MATH__` set, the header requires `COGITAR_FAST_F32_OUT_OF_LINE`
-to opt out of inline arithmetic. Define it consistently for the consumer
+With `__FAST_MATH__` or `__FINITE_MATH_ONLY__` set, the header requires
+`COGITAR_FAST_F32_OUT_OF_LINE` to opt out of inline arithmetic.
+`-fassociative-math`, `-freciprocal-math` and `-fno-honor-nans` are not
+supported either, but Clang defines no macro for them alone, so the header
+cannot detect them. Define it consistently for the consumer
 build and link Cogitar built with its normal flags. The ordinary and simulation
 paths are unchanged. See [fast f64](fast-f64.md) for the double-precision API.
 
@@ -216,12 +219,21 @@ coefficients to binary32 and evaluating via Estrin's scheme:
 | `(exp(r) - 1 - r) / r²` | `|r| <= ln(2)/2` | 5 |
 | `(log(1 + u) - u) / u²` (division-free, exact `u = fraction - 1`) | `√2/2 - 1 <= u <= √2 - 1` | 9 |
 
-On the call-free inline scalar paths (`asin`, `acos`, `atan`, `log`), GCC uses
-`__builtin_assoc_barrier`, Clang on x86 uses an empty inline-assembly register
-barrier (Clang has no `__builtin_assoc_barrier`, and SLP-packed
-`__builtin_canonicalizef` crashes Clang 20 and 22 on x86), so these paths
-auto-vectorize under Clang only with contraction off, and native MSVC uses the unfused
-out-of-line scalar kernel. All SIMD divisions use IEEE correctly rounded
+On the call-free inline scalar paths (`asin`, `acos`, `atan`, `log`, and the
+f64 `asin`, `acos`, `atan`), loops auto-vectorize even when the consumer
+enables contraction. `log` needs no barrier: its rational products feed only
+products or the division, and its `e * ln2` products are exact. The others
+keep each product rounded with `__builtin_assoc_barrier` on GCC. On Clang x86
+they use `p < inf ? p : inf`, which is one `minss`/`minps`. Here `inf` passes
+through an empty inline-assembly statement, so Clang cannot fold the select
+even when it proves `p` is not NaN (for example after the consumer clamps the
+input). The statement is loop-invariant, so loops hoist it and still vectorize. Clang has no
+`__builtin_assoc_barrier`, and SLP-packed `__builtin_canonicalizef` crashes
+Clang 20 and 22 on x86. Kernels with a fallback call (`sin`, `cos`, `tan`,
+`exp`, `atan2`, `pow`, and f64 `log`) use an empty inline-assembly register
+barrier on the product itself: their loops cannot vectorize past the call, and
+that barrier costs no instruction. Native MSVC uses the unfused out-of-line
+scalar kernel. All SIMD divisions use IEEE correctly rounded
 `div_ps`. Pass an optional sample cap to `cogitar_sweep_fast_f32` (for example
 `cogitar_sweep_fast_f32 16777216`) for strided runs under emulation; omitting
 it runs the full exhaustive sweep.
