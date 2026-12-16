@@ -5,8 +5,8 @@ title: "Cogitar"
 abstract: "A C++23 math library with SIMD vectors, matrices and quaternions for games, graphics and simulation. Correctly rounded transcendentals, bit-identical across platforms."
 authors:
   - name: "PrimarcHQ"
-version: 1.4.0
-date-released: "2026-12-15"
+version: 1.5.0
+date-released: "2026-12-16"
 license: MIT
 repository-code: "https://github.com/PrimarcHQ/cogitar"
 url: "https://github.com/PrimarcHQ/cogitar"

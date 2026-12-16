@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 1.5.0
 
 ### Speed-ups
 
@@ -24,6 +24,10 @@
 
 ### Fixes & hardening
 
+- **clang 20 and 22 crash:** Added a workaround for a compiler crash on clang 20 and 22
+  when building the library and its tests.
+- **`quat_from_axis_angle`:** No longer raises `FE_INVALID` for inputs that do not need it.
+
 - **FP contraction and non-IEEE flags:** Public headers now check for `__ASSOCIATIVE_MATH__`
   and `__RECIPROCAL_MATH__` alongside `__FAST_MATH__` and document that `-fassociative-math`
   and `-freciprocal-math` must not be enabled on inline consumers.
@@ -32,6 +36,11 @@
 - **Tests:** Added `-march=x86-64-v3` consumer coverage (`cogitar_v3_consumer`), an opt-in
   inline-versus-fallback sweep (`cogitar_sweep_inline_vs_fallback`), and fixed-input tests
   pinning every patched `strict_f32` hard-to-round exception.
+
+### Known limits
+
+- Loops over f32 `log`, `asin`, `acos` and `atan` and f64 `asin`, `acos` and `atan` do not
+  auto-vectorise in consumer builds that enable FP contraction. The fix is planned for 1.5.1.
 
 ## 1.4.0
 
