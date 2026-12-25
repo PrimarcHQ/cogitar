@@ -188,6 +188,8 @@ TEST_CASE("obb_frustum_accepts_aligned_boxes_beyond_f32_bounds") {
     // Even a unit extent exceeds the limit when the centre is already there.
     const Obb below{{0, -std::numeric_limits<f32>::max(), -10}, {1, 1, 1}, quat_identity};
     CHECK(classify(*f, below) == FrustumRelation::outside);
+    const Obb distant{{0, 0, -0x1.8p127f}, {1, 1, 0x1p127f}, quat_identity};
+    CHECK(classify(*f, distant) == FrustumRelation::inside);
 }
 
 TEST_CASE("obb_rotated_frustum_agrees_with_eight_corner_plane_votes") {

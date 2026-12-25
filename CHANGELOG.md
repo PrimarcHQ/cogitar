@@ -1,5 +1,16 @@
 # Release notes
 
+## Unreleased
+
+### Fixes & hardening
+
+- **Nearly opposite rotations:** `nlerp` now preserves the direction of a nonzero `Rot2`
+  chord even when its squared length would round to zero.
+- **Frustum culling:** `classify` now accepts aligned `Obb` values whose endpoints exceed
+  the `f32` range without trying to fit them into an `Aabb`.
+- **Extreme screen positions:** `view_ray_direction` now returns a unit direction even
+  when projecting or squaring a finite screen coordinate would overflow.
+
 ## 1.5.1
 
 ### Fixes & hardening

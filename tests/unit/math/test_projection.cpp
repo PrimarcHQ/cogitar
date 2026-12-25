@@ -120,8 +120,25 @@ TEST_CASE("ndc_from_pixel_maps_corners_and_centres_with_the_top_row_at_minus_one
 TEST_CASE("view_ray_direction_handles_extreme_finite_screen_positions") {
     const auto p = perspective_off_axis_reversed_z_infinite(-1, 1, -1, 1, 1);
     CHECK(view_ray_direction(p, {0x1p600, 0}) == Vec3d{1, 0, -0x1p-600});
+    const Vec3d diagonal = view_ray_direction(p, {3 * 0x1p600, 4 * 0x1p600});
+    CHECK(std::fabs(diagonal.x - 0.6) < 1e-15);
+    CHECK(std::fabs(diagonal.y + 0.8) < 1e-15);
+    CHECK(std::fabs(diagonal.z * 0x1p600 + 0.2) < 1e-15);
     const auto wide = perspective_off_axis_reversed_z_infinite(-1, 1, -4, 4, 1);
     CHECK(view_ray_direction(wide, {0, 0x1p1023}) == Vec3d{0, -1, -0x1p-1025});
+}
+
+TEST_CASE("view_ray_direction_stays_unit_across_the_scaling_boundary_with_minimal_diagonals") {
+    auto p = perspective_off_axis_reversed_z_infinite(-1, 1, -1, 1, 1);
+    p.columns[0].x = 0x1p-149f;
+    p.columns[1].y = -0x1p-149f;
+    for (const f64 position : {std::nextafter(0x1p362, 0.0), std::nextafter(0x1p362, 0x1p363)}) {
+        const Vec3d ray = view_ray_direction(p, {position, position});
+        CHECK(std::fabs(length(ray) - 1.0) < 1e-15);
+        CHECK(ray.x > 0);
+        CHECK(ray.y == -ray.x);
+        CHECK(std::fabs(ray.z * 0x1p511 + ray.x) < 1e-15);
+    }
 }
 
 TEST_CASE("view_ray_direction_of_the_top_right_pixel_looks_up_and_right_and_is_unit") {
