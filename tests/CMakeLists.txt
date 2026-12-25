@@ -223,6 +223,26 @@ if(cogitar_x86)
     set_tests_properties(cogitar_v3_consumer PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
+if(NOT MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set(target cogitar_fast_f64_contraction)
+    add_executable(${target} unit/math/test_fast_f64_contraction.cpp unit/math/fast_f64_unfused.c)
+    target_link_libraries(${target} PRIVATE "$<LINK_ONLY:cogitar::cogitar>")
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/include")
+    target_compile_definitions(${target} PRIVATE "$<TARGET_PROPERTY:cogitar,INTERFACE_COMPILE_DEFINITIONS>")
+    target_compile_features(${target} PRIVATE cxx_std_23)
+    target_compile_options(${target} PRIVATE -O2
+        "$<$<COMPILE_LANGUAGE:CXX>:-ffp-contract=fast>"
+        "$<$<COMPILE_LANGUAGE:C>:-ffp-contract=off>")
+    if(cogitar_x86)
+        target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-mfma>")
+        add_test(NAME ${target} COMMAND ${cogitar_bash} "${PROJECT_SOURCE_DIR}/scripts/run_unit_forced_tier.sh"
+                 avx2 $<TARGET_FILE:cogitar_tier_probe> $<TARGET_FILE:${target}>)
+    else()
+        add_test(NAME ${target} COMMAND ${target})
+    endif()
+    set_tests_properties(${target} PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
 add_executable(cogitar_perf_fast_f64 EXCLUDE_FROM_ALL unit/math/perf_fast_f64.cpp)
 target_link_libraries(cogitar_perf_fast_f64 PRIVATE cogitar::cogitar)
 

@@ -241,19 +241,31 @@ HX_FAST_F64_INLINE ff eval_atan2(ff y, ff x) {
                                 f_sub(f_splat(2.0 * HX_HALF_PI), value)), y);
 }
 
+typedef struct {
+    ff square;
+    ff leading;
+} FastPade64;
+
+HX_FAST_F64_INLINE FastPade64 exp_pade_start(ff r) {
+    // The denominator adds the square directly, unlike the powers used only as factors.
+    const ff z = f_mul(r, r);
+    const FastPade64 start = {z, f_add(f_splat(840.0), z)};
+    return start;
+}
+
 HX_FAST_F64_INLINE ff exp_impl(ff x, int has_high_exponent) {
     // Reduce modulo ln(2) and evaluate the exact-integer [6/6] Pade rational (<= 1 ULP unfused).
     const ff biased = f_add(f_mul(x, f_splat(0x1.71547652b82fep+0)), f_splat(HX_QUOTIENT_BIAS));
     const ff q = f_sub(biased, f_splat(HX_QUOTIENT_BIAS));
     ff r = f_madd(q, f_splat(-HX_LN2_HI), x);
     r = f_madd(q, f_splat(-HX_LN2_LO), r);
-    const ff z = f_sqr_vec(r);
+    const FastPade64 start = exp_pade_start(r);
+    const ff z = start.square;
     const ff z2 = f_sqr_vec(z);
     const ff px = f_mul(
         r, f_madd(f_splat(42.0), z2,
                       f_madd(f_splat(10080.0), z, f_splat(332640.0))));
-    const ff qx = f_madd(f_add(f_splat(840.0), z), z2,
-                             f_madd(f_splat(75600.0), z, f_splat(665280.0)));
+    const ff qx = f_madd(start.leading, z2, f_madd(f_splat(75600.0), z, f_splat(665280.0)));
     ff poly = f_add(f_splat(1.0), f_div(f_add(px, px), f_sub(qx, px)));
     fu exponent = u_add(f_bits(biased), u_splat(1023));
     if (has_high_exponent) {
