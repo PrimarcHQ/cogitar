@@ -1,4 +1,5 @@
 #include "cogitar/math/rot2.hpp"
+
 #include "cogitar/math/transcendental.hpp"
 
 #include <algorithm>
