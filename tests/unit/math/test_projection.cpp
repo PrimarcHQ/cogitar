@@ -117,6 +117,13 @@ TEST_CASE("ndc_from_pixel_maps_corners_and_centres_with_the_top_row_at_minus_one
     CHECK(is_near(corner_pixel.y, -0.99, 1e-15));
 }
 
+TEST_CASE("view_ray_direction_handles_extreme_finite_screen_positions") {
+    const auto p = perspective_off_axis_reversed_z_infinite(-1, 1, -1, 1, 1);
+    CHECK(view_ray_direction(p, {0x1p600, 0}) == Vec3d{1, 0, -0x1p-600});
+    const auto wide = perspective_off_axis_reversed_z_infinite(-1, 1, -4, 4, 1);
+    CHECK(view_ray_direction(wide, {0, 0x1p1023}) == Vec3d{0, -1, -0x1p-1025});
+}
+
 TEST_CASE("view_ray_direction_of_the_top_right_pixel_looks_up_and_right_and_is_unit") {
     const Vec3d ray = view_ray_direction(matrix_row_1(), ndc_from_pixel(199.5, 0.5, 200, 100));
     // The expected ray is (1.99, 0.99, -1) normalised, up to f32 rounding of P00 and P11.

@@ -4,6 +4,7 @@
 #include "cogitar/math/conventions.hpp"
 #include "cogitar/math/transcendental.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -278,13 +279,18 @@ Vec3d view_ray_direction(const Mat4x4& clip_from_view, NdcPoint ndc) noexcept {
     const Vec4 shift = clip_from_view.columns[2];
     const f64 x = shift.x == 0.0f ? ndc.x : ndc.x + static_cast<f64>(shift.x);
     const f64 y = shift.y == 0.0f ? ndc.y : ndc.y + static_cast<f64>(shift.y);
-    const Vec3d unnormalised{x / static_cast<f64>(clip_from_view.columns[0].x),
-                             y / static_cast<f64>(clip_from_view.columns[1].y), -1.0};
+    // A nonzero f32 diagonal can amplify by 2^149. Leave room to square both
+    // components, scaling before division so even the quotients stay finite.
+    const f64 largest = std::max(std::fabs(x), std::fabs(y));
+    Vec3d unnormalised{x, y, -1.0};
+    if (largest > 0x1p362) unnormalised = unnormalised / largest;
+    unnormalised.x /= static_cast<f64>(clip_from_view.columns[0].x);
+    unnormalised.y /= static_cast<f64>(clip_from_view.columns[1].y);
     const f64 unnormalised_length = length(unnormalised);
     HX_ASSERT(unnormalised_length > 0.0);
     const Vec3d ray = unnormalised * (1.0 / unnormalised_length);
     HX_ASSERT(std::fabs(length(ray) - 1.0) <= unit_length_tolerance);
-    HX_ASSERT(ray.z < 0.0);
+    HX_ASSERT(ray.z < 0.0 || (largest > 0x1p362 && ray.z == 0.0));
     return ray;
 }
 
