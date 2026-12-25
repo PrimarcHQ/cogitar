@@ -10,8 +10,10 @@ is fitted to the affine image, so even a near-rotation can grow the extents.
 
 As with `Aabb`, bounds are closed. `contains`, `overlaps`, `classify` and
 `ray_hit_distance_m` accept finite inputs; a ray starting inside hits at zero.
-An identity rotation uses the same rounded endpoints for frustum culling as
-its `enclosing_aabb`. Rotated boxes project their half extents onto each stored normal.
+For an identity rotation, frustum culling uses the rounded endpoints of
+`enclosing_aabb` when they fit in `f32`. If any endpoint exceeds that range,
+the box uses the same plane tests as a rotated box, projecting its half
+extents onto each stored normal.
 
 Box overlap tries six face normals before nine edge pairs. A sweep of
 100,000 unit directions rounded to float gave a maximum relative contact

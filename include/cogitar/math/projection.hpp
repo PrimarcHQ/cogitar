@@ -68,6 +68,7 @@ orthographic_reversed_z(f32 width_m, f32 height_m, f32 near_m, f32 far_m,
 
 // Unit view-space ray direction for any projection above. Orthographic directions are all -Z;
 // use view_from_clip at NDC depth 1 for the corresponding near-plane ray origin.
+// At extreme screen positions the returned z can underflow to zero. Check it before dividing by it.
 [[nodiscard]] Vec3d view_ray_direction(const Mat4x4& clip_from_view, NdcPoint ndc) noexcept;
 
 // Returns the pixel of a view-space point, or nullopt at or behind the camera plane, which is an

@@ -53,6 +53,11 @@ TEST_CASE("rot2 integration normalizes a tangent step rather than an angle sum")
     CHECK(integrate(quarter, -0.75f) == Rot2{0.6f, 0.8f});
 }
 
+TEST_CASE("rot2 nlerp keeps the sign of a chord too small to square") {
+    CHECK(nlerp(Rot2{}, {-1, 0x1p-74f}, 0.5f) == quarter);
+    CHECK(nlerp(Rot2{}, {-1, -0x1p-74f}, 0.5f) == Rot2{0, -1});
+}
+
 TEST_CASE("rot2 nlerp normalizes the chord and resolves its zero midpoint") {
     const Rot2 q = nlerp({}, quarter, 0.25f);
     CHECK(nearly_equal(Vec2{q.c, q.s}, Vec2{0.9486833f, 0.31622777f}, 1e-7f));

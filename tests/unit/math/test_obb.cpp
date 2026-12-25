@@ -180,6 +180,18 @@ TEST_CASE("obb_local_x_ray_keeps_closed_parallel_slabs") {
     CHECK(ray_hit_distance_m({{3, 4, 5}, {1, 0, 0}}, turned) == 0.0f);
 }
 
+TEST_CASE("obb_frustum_accepts_aligned_boxes_beyond_f32_bounds") {
+    const auto f = Frustum::from_view_projection(perspective_reversed_z_infinite(1, 1, 1));
+    REQUIRE(f.has_value());
+    const Obb behind{{0x1.8p127f, 0, 10}, {0x1p127f, 1, 1}, quat_identity};
+    CHECK(classify(*f, behind) == FrustumRelation::outside);
+    // Even a unit extent exceeds the limit when the centre is already there.
+    const Obb below{{0, -std::numeric_limits<f32>::max(), -10}, {1, 1, 1}, quat_identity};
+    CHECK(classify(*f, below) == FrustumRelation::outside);
+    const Obb distant{{0, 0, -0x1.8p127f}, {1, 1, 0x1p127f}, quat_identity};
+    CHECK(classify(*f, distant) == FrustumRelation::inside);
+}
+
 TEST_CASE("obb_rotated_frustum_agrees_with_eight_corner_plane_votes") {
     const auto f = Frustum::from_view_projection(perspective_reversed_z_infinite(1, 1, 1));
     REQUIRE(f.has_value());

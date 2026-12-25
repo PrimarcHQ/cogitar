@@ -1,5 +1,8 @@
 #include "cogitar/math/rot2.hpp"
+
 #include "cogitar/math/transcendental.hpp"
+
+#include <algorithm>
 
 namespace hx::math {
 
@@ -23,7 +26,9 @@ Rot2 nlerp(Rot2 a, Rot2 b, f32 t) noexcept {
     HX_ASSERT(t >= 0 && t <= 1);
     const Vec2 chord = Vec2{a.c, a.s} * (1 - t) + Vec2{b.c, b.s} * t;
     if (chord == Vec2{}) return {-a.s, a.c};
-    const Vec2 unit = normalize(chord);
+    // Below sqrt(FLT_MIN) the dominant square can lose precision or vanish.
+    const f32 scale = std::max(std::fabs(chord.x), std::fabs(chord.y));
+    const Vec2 unit = normalize(scale < 0x1p-63f ? chord / scale : chord);
     return {unit.x, unit.y};
 }
 
