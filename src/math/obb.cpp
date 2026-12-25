@@ -182,7 +182,14 @@ PlaneSide classify(const Plane& p, const Obb& b) noexcept {
 }
 
 FrustumRelation classify(const Frustum& f, const Obb& b) noexcept {
-    if (aligned(b)) return classify(f, enclosing_aabb(b));
+    // The plane tests need no f32 endpoints. Round outwards just as enclosing_aabb does.
+    const auto fits = [](f32 centre, f32 extent) {
+        return obb_bounds::add_up(std::fabs(f64(centre)), f64(extent)) <= f64(std::numeric_limits<f32>::max());
+    };
+    const auto c = b.centre_m, e = b.half_extents_m;
+    if (aligned(b) && fits(c.x, e.x) && fits(c.y, e.y) && fits(c.z, e.z)) {
+        return classify(f, enclosing_aabb(b));
+    }
     const auto axes = basis(b);
     auto result = FrustumRelation::inside;
     for (const Plane& p : f.planes()) {
